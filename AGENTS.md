@@ -69,7 +69,7 @@ make deploy HOST=root@<server>
 
 ## 5. Git
 
-- `main` 受保护，只接受 PR。
+- `main` 受保护，只接受 PR；PR 必须 CI（`check`）通过才能合，main 落后时先 rebase。
 - 一个任务 = 一个分支 = 一个 PR。
 - Conventional Commits，标题 ≤72 字符。
 - 每个可验证节点推分支。
