@@ -1,8 +1,8 @@
 BIN := bin/devour-authd
-HOST ?= root@43.248.187.94
+HOST ?=
 REMOTE_DIR ?= /opt/devour-auth
 
-.PHONY: dev test check fmt build build-linux-amd64 deploy web web-assets seed dev-init clean
+.PHONY: dev test check fmt build build-linux-amd64 deploy check-host web web-assets seed dev-init clean
 
 # 本地起服务（自动迁移）
 dev:
@@ -47,7 +47,10 @@ build-linux-amd64: web-build
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o $(BIN)-linux-amd64 ./cmd/devour-authd
 
 # 发布：传新二进制 → 备份旧版 → 替换 → 重启 → 健康检查，失败自动回滚
-deploy: build-linux-amd64
+check-host:
+	@test -n "$(HOST)" || { echo "请指定 HOST，例如 make deploy HOST=root@your-server"; exit 1; }
+
+deploy: check-host build-linux-amd64
 	scp $(BIN)-linux-amd64 $(HOST):$(REMOTE_DIR)/devour-authd.new
 	ssh $(HOST) 'set -e; cd $(REMOTE_DIR); cp -p devour-authd devour-authd.prev; chmod 755 devour-authd.new; mv devour-authd.new devour-authd; systemctl restart devour-authd; sleep 2; if ! curl -fsS http://127.0.0.1:6760/healthz; then cp -p devour-authd.prev devour-authd; systemctl restart devour-authd; echo "健康检查失败，已回滚"; exit 1; fi; systemctl is-active devour-authd'
 	@echo "已发布到 $(HOST)"

@@ -55,7 +55,7 @@ make web          # Vite
 make test         # go test + vue-tsc
 make check        # fmt + lint + test
 make build        # 当前平台
-make deploy HOST=root@43.248.187.94
+make deploy HOST=root@<server>
 ```
 
 ## 4. 验证
