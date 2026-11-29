@@ -1,13 +1,13 @@
 # 运维手册
 
-面向部署在 `43.248.187.94` 的 `devour-authd`。所有路径以服务器为准，本地开发见第 9 节。
+面向部署在 `<server>` 的 `devour-authd`。所有路径以服务器为准，本地开发见第 9 节。
 
 ## 1. 环境
 
 | 项 | 值 |
 |---|---|
 | 域名 | `net.namikao.com` |
-| 服务器 | `43.248.187.94` |
+| 服务器 | `<server>` |
 | 监听 | `127.0.0.1:6760` |
 | 程序 | `/opt/devour-auth/devour-authd` |
 | 数据 | `/var/lib/devour/app.db` |
@@ -49,8 +49,8 @@ install -d -m 755 /opt/devour-auth
 
 ```bash
 make build-linux-amd64        # 或 build-linux-arm64
-scp bin/devour-authd root@43.248.187.94:/opt/devour-auth/devour-authd
-ssh root@43.248.187.94 'chmod 755 /opt/devour-auth/devour-authd'
+scp bin/devour-authd root@<server>:/opt/devour-auth/devour-authd
+ssh root@<server> 'chmod 755 /opt/devour-auth/devour-authd'
 ```
 
 ### 2.3 环境变量
@@ -204,7 +204,7 @@ systemctl list-timers | grep certbot    # 确认自动续期
 
 ```bash
 make check            # fmt + lint + 单测 + 前端类型检查
-make deploy HOST=root@43.248.187.94
+make deploy HOST=root@<server>
 ```
 
 `deploy.sh` 做的事：
@@ -220,7 +220,7 @@ make deploy HOST=root@43.248.187.94
 ## 4. 回滚
 
 ```bash
-ssh root@43.248.187.94 '
+ssh root@<server> '
   systemctl stop devour-authd
   cp /opt/devour-auth/devour-authd.prev /opt/devour-auth/devour-authd
   systemctl start devour-authd
@@ -269,7 +269,7 @@ systemctl start devour-authd
 
 服务器每小时生成加密备份，开发机每 30 分钟用 `scp` 拉一份到 `/root/devour-backups/`：
 
-- 脚本：`/root/backup-pull.sh`（源 `root@43.248.187.94:/var/backups/devour/`）
+- 脚本：`/root/backup-pull.sh`（源 `root@<server>:/var/backups/devour/`）
 - 日志：`/var/log/devour-backup-pull.log`
 
 开发机没有 systemd/cron，脚本是常驻循环，**重启后需要手动拉起**：
@@ -382,7 +382,7 @@ OpenChamber 的 Server Browser 扩展默认拦截本地与私有地址，页面�
 
 ## 解绑页（unbind.namikao.com）
 
-- DNS：`unbind.namikao.com` A 记录指向 `43.248.187.94`。
+- DNS：`unbind.namikao.com` A 记录指向 `<server>`。
 - nginx：`deploy/nginx-devour-unbind.conf`（80 只放 ACME 与跳转，443 反代 `127.0.0.1:6760`）。
 - 应用：`DEVOUR_UNBIND_HOST`（默认 `unbind.namikao.com`），该 Host 只放行页面与 `/v1/query*`。
 - 证书：`/etc/letsencrypt/live/unbind.namikao.com/`。

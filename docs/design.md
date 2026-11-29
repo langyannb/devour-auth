@@ -721,7 +721,7 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 
 见 `docs/runbook.md`。要点：
 
-- 域名 `net.namikao.com` → `43.248.187.94`，certbot 签证书。
+- 域名 `net.namikao.com` → `<server>`，certbot 签证书。
 - systemd 守护，二进制 + SQLite。
 - 每小时 `.backup` + GPG，保留 14 天。
 - 健康检查 `GET /healthz`。
