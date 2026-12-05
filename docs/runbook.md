@@ -1,36 +1,33 @@
 # 运维手册
 
-面向部署在 `<server>` 的 `devour-authd`。所有路径以服务器为准，本地开发见第 9 节。
+面向部署在 `43.248.184.131` 的 `devour-authd`。所有路径以服务器为准，本地开发见第 9 节。
 
 ## 1. 环境
 
 | 项 | 值 |
 |---|---|
-| 域名 | `net.namikao.com` |
-| 服务器 | `<server>` |
-| 监听 | `127.0.0.1:6760` |
+| 入口 | `http://43.248.184.131:6760`（同源，无域名 / TLS） |
+| 服务器 | `43.248.184.131` |
+| 监听 | `0.0.0.0:6760` |
 | 程序 | `/opt/devour-auth/devour-authd` |
 | 数据 | `/var/lib/devour/app.db` |
 | 备份 | `/var/backups/devour/` |
 | 静态前端 | 已 embed 进二进制，无独立目录 |
 | 运行用户 | `devour`（无登录 shell） |
 
-首次部署前确认（2026-11-27 实测）：
+首次部署前确认：
 
 | 项 | 结果 |
 |---|---|
 | 架构 | `x86_64`，交叉编译目标 amd64 |
-| 80 / 443 | 已被 nginx 占用，上有 7 个站点；certbot 走 webroot，不能用 standalone |
-| 6760 | 空闲 |
-| certbot | 已安装；`/etc/letsencrypt/live` 下无 `net.namikao.com`，证书待申请 |
-| Go 运行时 | 未安装，服务器只接收交叉编译好的二进制 |
+| 6760 | 对外放行（云防火墙 / 安全组 TCP 6760） |
+| Go 运行时 | 不需要，服务器只接收交叉编译好的二进制 |
 
 复核命令：
 
 ```bash
 uname -m
-ss -lntp | grep -E ':(80|443|6760)'
-certbot certificates
+ss -lntp | grep 6760
 ```
 
 ## 2. 首次部署
@@ -49,8 +46,8 @@ install -d -m 755 /opt/devour-auth
 
 ```bash
 make build-linux-amd64        # 或 build-linux-arm64
-scp bin/devour-authd root@<server>:/opt/devour-auth/devour-authd
-ssh root@<server> 'chmod 755 /opt/devour-auth/devour-authd'
+scp bin/devour-authd root@43.248.184.131:/opt/devour-auth/devour-authd
+ssh root@43.248.184.131 'chmod 755 /opt/devour-auth/devour-authd'
 ```
 
 ### 2.3 环境变量
@@ -58,18 +55,22 @@ ssh root@<server> 'chmod 755 /opt/devour-auth/devour-authd'
 `/etc/devour-authd.env`，权限 `600`，属主 `root`：
 
 ```
-DEVOUR_LISTEN=127.0.0.1:6760
+DEVOUR_LISTEN=0.0.0.0:6760
 DEVOUR_DB=/var/lib/devour/app.db
 DEVOUR_ENV=prod
+DEVOUR_BASE_URL=http://43.248.184.131:6760
 DEVOUR_AUDIT_KEY=/etc/devour-authd/audit_ed25519.key
-DEVOUR_ADMIN_HOST=admin.namikao.com
-DEVOUR_AGENT_HOST=agent.namikao.com
-DEVOUR_NET_HOST=net.namikao.com,namikao.com,www.namikao.com
+# 同源部署不需要子域：四个 Host 全部留空 = hostGuard 不按 Host 限制
+DEVOUR_ADMIN_HOST=
+DEVOUR_AGENT_HOST=
+DEVOUR_NET_HOST=
+DEVOUR_UNBIND_HOST=
 ```
 
-- `DEVOUR_ENV=prod` 时管理端 cookie 用 `__Host-` 前缀并带 `Secure`，必须走 HTTPS。
-- 三个子域共用一张证书，服务端 `hostGuard` 按 Host 限制可达路径：
-  `admin.*` 只能打 `/admin/*`，`agent.*` 只能打 `/agent/*`，客户端域只能打 `/v1/*` 与静态页。
+- 同源入口：管理端 `/login?role=admin`、代理端 `/login?role=agent`、解绑页 `/?role=unbind`、
+  官网 `/`、查卡 `/query`；三端靠路径和 role 区分。
+- cookie 按请求 scheme 分支：HTTPS（含本机反代 `X-Forwarded-Proto: https`）才用 `__Host-` 前缀 + `Secure`；
+  纯 HTTP 直连用普通 cookie 名且不带 `Secure`。否则浏览器会拒收，登录态直接坏。
 - 审计私钥首次启动自动生成（0600，64 字节 Ed25519），也可靠 `DEVOUR_AUDIT_KEY` 指定路径。
 - 尚未实现：管理 IP 白名单、日志级别开关。
 
@@ -128,83 +129,37 @@ echo '新密码' | DEVOUR_DB=/var/lib/devour/app.db \
 
 只允许在只有一个管理员时直接改；有多个会要求先指定。
 
-### 2.6 nginx
-`/etc/nginx/sites-available/devour-auth`（三端同机，共用一张证书）：
+### 2.6 直连监听与防火墙
 
-```nginx
-limit_req_zone $binary_remote_addr zone=devourauth:10m rate=5r/s;
+不再使用 nginx：服务直接监听 `0.0.0.0:6760`，浏览器访问 `http://43.248.184.131:6760`。
 
-server {
-    listen 80;
-    server_name net.namikao.com admin.namikao.com agent.namikao.com;
-
-    location /.well-known/acme-challenge/ { root /var/www/certbot; }
-    location / { return 301 https://$host$request_uri; }
-}
-
-server {
-    listen 443 ssl http2;
-    server_name net.namikao.com admin.namikao.com agent.namikao.com;
-
-    ssl_certificate     /etc/letsencrypt/live/net.namikao.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/net.namikao.com/privkey.pem;
-    ssl_protocols TLSv1.2 TLSv1.3;
-
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    add_header X-Frame-Options DENY always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy no-referrer always;
-
-    client_max_body_size 2m;
-
-    # 不开启时 JS/CSS 裸传，首屏要拉 300KB+，国内网络下白屏数秒
-    gzip on;
-    gzip_vary on;
-    gzip_comp_level 5;
-    gzip_min_length 1024;
-    gzip_proxied any;
-    gzip_types text/plain text/css text/javascript application/javascript
-               application/json application/xml image/svg+xml;
-
-    location / {
-        limit_req zone=devourauth burst=20 nodelay;
-        proxy_pass http://127.0.0.1:6760;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 30s;
-    }
-}
-```
-
-证书覆盖三个域名：
+- 云厂商安全组 / 防火墙放行入站 TCP 6760。
+- 服务器本机防火墙（若开启 firewalld / ufw）同样放行：
 
 ```bash
-certbot certonly --webroot -w /var/www/certbot \
-  -d net.namikao.com -d admin.namikao.com -d agent.namikao.com \
-  --expand --non-interactive --agree-tos
+firewall-cmd --add-port=6760/tcp --permanent && firewall-cmd --reload   # firewalld
+ufw allow 6760/tcp                                                       # ufw
 ```
 
+- 不需要证书、不需要 80/443。
+- 旧 nginx 站点若还在，先停掉，避免它继续占用 80/443 或反代旧域名：
+
 ```bash
-ln -s /etc/nginx/sites-available/devour-auth /etc/nginx/sites-enabled/
+rm -f /etc/nginx/sites-enabled/devour-auth /etc/nginx/sites-enabled/devour-unbind
 nginx -t && systemctl reload nginx
 ```
 
-### 2.7 证书
+### 2.7 TLS（可选，当前未启用）
 
-```bash
-certbot --nginx -d net.namikao.com
-systemctl list-timers | grep certbot    # 确认自动续期
-```
-
-证书到期前 14 天在后台「安全体检」会告警。
+当前部署是 HTTP 直连，明文传输。若要在公网长期暴露，可在前面加一层 TLS 反代（nginx / caddy），
+并把 `X-Forwarded-Proto: https` 传给服务端；cookie 会自动切回 `__Host-` + Secure，无需改代码。
+原先 nginx 加的 HSTS / X-Frame-Options / CSP 也要在反代层补回。
 
 ## 3. 日常发布
 
 ```bash
 make check            # fmt + lint + 单测 + 前端类型检查
-make deploy HOST=root@<server>
+make deploy HOST=root@43.248.184.131
 ```
 
 `deploy.sh` 做的事：
@@ -220,7 +175,7 @@ make deploy HOST=root@<server>
 ## 4. 回滚
 
 ```bash
-ssh root@<server> '
+ssh root@43.248.184.131 '
   systemctl stop devour-authd
   cp /opt/devour-auth/devour-authd.prev /opt/devour-auth/devour-authd
   systemctl start devour-authd
@@ -269,7 +224,7 @@ systemctl start devour-authd
 
 服务器每小时生成加密备份，开发机每 30 分钟用 `scp` 拉一份到 `/root/devour-backups/`：
 
-- 脚本：`/root/backup-pull.sh`（源 `root@<server>:/var/backups/devour/`）
+- 脚本：`/root/backup-pull.sh`（源 `root@43.248.184.131:/var/backups/devour/`）
 - 日志：`/var/log/devour-backup-pull.log`
 
 开发机没有 systemd/cron，脚本是常驻循环，**重启后需要手动拉起**：
@@ -319,15 +274,12 @@ sudo -u devour env DEVOUR_DB=/var/lib/devour/app.db \
 
 | 现象 | 排查 |
 |---|---|
-| 502 | `systemctl status devour-authd`、`journalctl -u devour-authd -n 100` |
+| 连接被拒 / 页面打不开 | `systemctl status devour-authd`、`journalctl -u devour-authd -n 100`、`ss -lntp \| grep 6760`；确认云安全组放行 TCP 6760 |
 | 全部登录失败 | 检查 `DEVOUR_DB` 权限、磁盘满、`sqlite3 app.db 'PRAGMA integrity_check'` |
 | `database is locked` | 是否有第二个进程打开 DB；确认 WAL 与 `busy_timeout` |
-| 证书过期 | `certbot renew --dry-run`，检查 80 端口 |
 | 审计链断 | 见第 6 节 |
 | 在线数异常高 | 检查是否有伪造心跳；看 `sessions.last_heartbeat` 分布与 IP |
-| 登录被限流误伤 | 检查 nginx `limit_req` 与应用层计数；临时提高阈值需审计 |
-| `certbot` 报 `X509_V_FLAG_NOTIFY_POLICY` / `X509Req` | 系统 pyOpenSSL 与 `/usr/local` 下的 cryptography 版本不匹配。用清华源覆盖安装：`python3 -m pip install -U -i https://pypi.tuna.tsinghua.edu.cn/simple certbot`（当前服务器用的是 `/usr/local/bin/certbot` 5.10.0） |
-| ACME 验证 `secondary validation timeout` | 偶发。确认 `curl http://net.namikao.com/.well-known/acme-challenge/test` 能取到文件后原样重试即可 |
+| 登录被限流误伤 | 检查应用层计数（`internal/auth/limiter.go`）；临时提高阈值需审计 |
 
 ## 9. 本地开发
 
@@ -374,29 +326,14 @@ OpenChamber 的 Server Browser 扩展默认拦截本地与私有地址，页面�
 
 | 场景 | 操作 |
 |---|---|
-| 被大规模攻击 | 后台开维护模式，nginx 临时封网段 |
+| 被大规模攻击 | 后台开维护模式，防火墙 / 安全组临时封网段 |
 | 某张卡被共享 | 后台封卡 + 拉黑设备指纹 |
 | 代理违规 | 冻结代理（不能出卡），保留账单 |
 | 密钥泄露 | 轮换对应密钥 + 吊销全部会话 |
 | 数据库损坏 | 停服务 → 用最近备份恢复 → 校验审计链 |
 
-## 解绑页（unbind.namikao.com）
+## 解绑页（同源 `/?role=unbind`）
 
-- DNS：`unbind.namikao.com` A 记录指向 `<server>`。
-- nginx：`deploy/nginx-devour-unbind.conf`（80 只放 ACME 与跳转，443 反代 `127.0.0.1:6760`）。
-- 应用：`DEVOUR_UNBIND_HOST`（默认 `unbind.namikao.com`），该 Host 只放行页面与 `/v1/query*`。
-- 证书：`/etc/letsencrypt/live/unbind.namikao.com/`。
-
-**证书签发注意**：服务器出站到 Let's Encrypt 的 443 会超时（acme-v02 被墙），
-`certbot` 在服务器上跑不通。当前证书是在能访问 LE 的机器上这样签的：
-
-```bash
-# 服务器：/.well-known/acme-challenge/ 用 root /var/www/certbot 提供
-# 本机：auth 钩子把 token scp 到服务器，再用 manual 模式签发
-certbot certonly --manual --preferred-challenges http \
-  --manual-auth-hook ./auth.sh --manual-cleanup-hook ./clean.sh \
-  -d unbind.namikao.com --agree-tos --register-unsafely-without-email -n
-# 然后把 fullchain.pem / privkey.pem 拷到服务器的 live/unbind.namikao.com/
-```
-
-续期（90 天）同样需要这样做；想省事就在 DNSPod 配 API token 走 DNS-01 自动续期。
+- 入口：`http://43.248.184.131:6760/?role=unbind`，与官网/查卡同源。
+- 应用：`DEVOUR_UNBIND_HOST` 留空即可（不按 Host 限制）；页面只挂解绑路由与 `/v1/query*`。
+- 不需要 DNS、证书或额外的 nginx 站点。

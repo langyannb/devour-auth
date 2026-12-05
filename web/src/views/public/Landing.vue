@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-const host = location.hostname
-const isLocal = host === 'localhost' || host === '127.0.0.1' || host === ''
-const adminURL = isLocal ? '/login?role=admin' : 'https://admin.namikao.com/login'
-const agentURL = isLocal ? '/login?role=agent' : 'https://agent.namikao.com/login'
-const unbindURL = isLocal ? '/?role=unbind' : 'https://unbind.namikao.com/'
+const adminURL = '/login?role=admin'
+const agentURL = '/login?role=agent'
+const unbindURL = '/?role=unbind'
 
 const features = [
   {
@@ -48,25 +46,25 @@ const steps = [
 
 const ports = [
   {
-    tag: 'admin.namikao.com',
+    tag: '/login?role=admin',
     title: '管理端',
     body: '卡密、发卡、设备与在线、代理与价格模板、数据看板、审计链与安全体检。',
     href: adminURL,
   },
   {
-    tag: 'agent.namikao.com',
+    tag: '/login?role=agent',
     title: '代理端',
     body: '出卡、额度与流水、下级开通与定价、自己的数据看板。',
     href: agentURL,
   },
   {
-    tag: 'net.namikao.com/query',
+    tag: '/query',
     title: '卡密查询',
     body: '输入卡密看状态、到期、剩余与绑定设备，也能一键解绑全部设备。',
     href: '/query',
   },
   {
-    tag: 'unbind.namikao.com',
+    tag: '/?role=unbind',
     title: '设备解绑',
     body: '按卡类型的换绑规则处理：免费次数、冷却天数、超额扣时，一次勾选清楚。',
     href: unbindURL,

@@ -142,7 +142,7 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.lim.Reset("admin:login:acct:" + req.Username)
-	s.setAdminCookie(w, token, expires)
+	s.setAdminCookie(w, r, token, expires)
 	writeData(w, map[string]any{
 		"csrf_token":  csrf,
 		"expires_at":  expires,
@@ -156,7 +156,7 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.RevokeAdminSession(r.Context(), c.Session.ID, s.now().Unix()); err != nil {
 		s.log.Error("吊销会话失败", "err", err)
 	}
-	s.clearAdminCookie(w)
+	s.clearAdminCookie(w, r)
 	writeData(w, map[string]any{"logged_out": true})
 }
 
@@ -211,10 +211,10 @@ func (s *Server) adminReauth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		cookie, err := r.Cookie(s.adminCookieName())
+		cookie, err := r.Cookie(s.adminCookieName(r))
 		if err != nil {
 			// 交叉访问：带着代理会话打管理端一律 403（design.md 第 5 节）
-			if _, aerr := r.Cookie(s.agentCookieName()); aerr == nil {
+			if _, aerr := r.Cookie(s.agentCookieName(r)); aerr == nil {
 				writeErr(w, http.StatusForbidden, CodeUnauthorized, "代理会话不能访问管理端")
 				return
 			}
@@ -292,34 +292,35 @@ func (s *Server) requireReauth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Server) adminCookieName() string {
-	if s.env == "prod" {
+func (s *Server) adminCookieName(r *http.Request) string {
+	// __Host- 前缀要求 Secure，纯 HTTP 下浏览器会直接丢弃，故按请求 scheme 分支。
+	if requestIsSecure(r) {
 		return "__Host-devour_admin"
 	}
 	return "devour_admin"
 }
 
-func (s *Server) setAdminCookie(w http.ResponseWriter, token string, expires int64) {
+func (s *Server) setAdminCookie(w http.ResponseWriter, r *http.Request, token string, expires int64) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.adminCookieName(),
+		Name:     s.adminCookieName(r),
 		Value:    token,
 		Path:     "/",
 		Expires:  time.Unix(expires, 0),
 		MaxAge:   int(adminAbsTimeout / time.Second),
 		HttpOnly: true,
-		Secure:   s.env == "prod",
+		Secure:   requestIsSecure(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
 
-func (s *Server) clearAdminCookie(w http.ResponseWriter) {
+func (s *Server) clearAdminCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.adminCookieName(),
+		Name:     s.adminCookieName(r),
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   s.env == "prod",
+		Secure:   requestIsSecure(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }

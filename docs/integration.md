@@ -1,8 +1,9 @@
 # 客户端与开放接口对接
 
 给接入方（客户端作者、发货系统、代理平台）看的。服务端部署在
-`https://net.namikao.com`，管理端 `https://admin.namikao.com`，代理端
-`https://agent.namikao.com`。
+`http://43.248.184.131:6760`（IP 直连，无域名 / TLS），管理端
+`http://43.248.184.131:6760/login?role=admin`，代理端
+`http://43.248.184.131:6760/login?role=agent`。
 
 先分清你要接哪一套：
 
@@ -41,7 +42,7 @@
 3. **开放 API Key**（只有你要调发货接口才需要）：`key_id` 与 `secret`。
    开通时给一份，之后随时能在管理端「集成 → 对接信息」和「开放接口」里查看复制；
    `secret` 放环境变量/配置中心，别写进客户端。
-4. **域名**：`https://net.namikao.com`（客户端协议与开放 API 同一域名）。
+4. **服务地址**：`http://43.248.184.131:6760`（客户端协议与开放 API 同一地址、同源）。
 
 用「一键开通」的话，这四样会在同一个弹窗里一次给到。
 
@@ -49,7 +50,8 @@
 
 ## 1. 通用约定
 
-- **只走 HTTPS**。客户端里不要内置任何"跳过校验"的开关。
+- **当前部署为 IP 直连 HTTP**（`http://43.248.184.131:6760`），没有 TLS；客户端里不要内置任何"跳过校验"的开关，
+  换到 TLS 反代时只需把基址改成 `https://`，协议不变。
 - 请求/响应都是 JSON，`Content-Type: application/json`。
 - 成功：`{"ok":true,"data":{...}}`；失败：`{"ok":false,"code":"CARD_EXPIRED","message":"卡已到期"}`。
   **只看 `code` 做分支**，`message` 会改。
@@ -91,7 +93,7 @@
 免登录。返回公告、最新版本、维护开关、远程变量、离线票据公钥。
 
 ```bash
-curl 'https://net.namikao.com/v1/meta?app=friend'
+curl 'http://43.248.184.131:6760/v1/meta?app=friend'
 ```
 
 ```json
@@ -167,7 +169,7 @@ curl 'https://net.namikao.com/v1/meta?app=friend'
 ### 3.3 心跳 `GET /v1/session`
 
 ```bash
-curl -H 'Authorization: Bearer <access_token>' https://net.namikao.com/v1/session
+curl -H 'Authorization: Bearer <access_token>' http://43.248.184.131:6760/v1/session
 ```
 
 返回结构和登录的 `data` 一样（卡状态、余额、权限、`server_time`）。
@@ -180,7 +182,7 @@ curl -H 'Authorization: Bearer <access_token>' https://net.namikao.com/v1/sessio
 ### 3.4 扣点/扣次 `POST /v1/consume`
 
 ```bash
-curl -X POST https://net.namikao.com/v1/consume \
+curl -X POST http://43.248.184.131:6760/v1/consume \
   -H 'Authorization: Bearer <access_token>' -H 'Content-Type: application/json' \
   -d '{"entitlement_code":"aim_assist","nonce":"32-hex"}'
 ```
@@ -214,7 +216,7 @@ curl -X POST https://net.namikao.com/v1/consume \
 ### 3.7 登出 `POST /v1/auth/logout`
 
 ```bash
-curl -X POST -H 'Authorization: Bearer <access_token>' https://net.namikao.com/v1/auth/logout
+curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:6760/v1/auth/logout
 ```
 
 ### 3.8 离线票据 `POST /v1/offline-ticket`
@@ -263,7 +265,7 @@ curl -X POST -H 'Authorization: Bearer <access_token>' https://net.namikao.com/v
 ## 5. 设备、换绑、免费模式
 
 - **设备名单**：登录时指纹不在名单且没满 `device_limit` 就自动绑定；满了返回 `DEVICE_LIMIT`。
-- **换绑**：让用户去 `https://unbind.namikao.com/`，输卡密 + 图形验证码，自己勾选设备解绑。
+- **换绑**：让用户去 `http://43.248.184.131:6760/?role=unbind`，输卡密 + 图形验证码，自己勾选设备解绑。
   规则由卡类型决定：免费次数、冷却天数、超额扣时，客户端不用实现，遇到 `DEVICE_LIMIT` 引导过去即可。
 - **免费模式**：管理员在「运营 → 卡密与解绑」把模式设成 `free`，`/v1/meta` 下发 `mode:"free"`，
   客户端直接放行，不调登录。
@@ -274,7 +276,7 @@ curl -X POST -H 'Authorization: Bearer <access_token>' https://net.namikao.com/v
 ## 6. 最小客户端（TypeScript，可直接抄）
 
 ```ts
-const BASE = 'https://net.namikao.com'
+const BASE = 'http://43.248.184.131:6760'
 const APP = 'friend'
 
 type Resp<T> = { ok: true; data: T } | { ok: false; code: string; message: string }
@@ -345,7 +347,7 @@ function onPaused() { /* 关掉全部功能，不登出 */ }
 
 ## 7. 开放 API（发货系统用）
 
-`/open/v1/*`，同一域名，HMAC 签名。**`secret` 只能放服务端**，绝不能进客户端。
+`/open/v1/*`，同一地址，HMAC 签名。**`secret` 只能放服务端**，绝不能进客户端。
 
 请求头：
 
@@ -375,7 +377,7 @@ def call(path, body=None, method="POST"):
     nonce = secrets.token_hex(16)
     payload = f"{method}\n{path}\n{ts}\n{nonce}\n{body_str}"
     sig = hmac.new(SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    r = requests.request(method, "https://net.namikao.com" + path, data=body_str,
+    r = requests.request(method, "http://43.248.184.131:6760" + path, data=body_str,
         headers={"X-Api-Key": KEY_ID, "X-Timestamp": ts, "X-Nonce": nonce,
                  "X-Signature": sig, "Content-Type": "application/json"})
     return r.json()
@@ -412,18 +414,18 @@ print(call("/open/v1/cards/quick",
 
 ```bash
 # 1) 元信息（免登录）
-curl 'https://net.namikao.com/v1/meta?app=friend'
+curl 'http://43.248.184.131:6760/v1/meta?app=friend'
 
 # 2) 登录（换成你自己的卡密和指纹）
-curl -X POST https://net.namikao.com/v1/auth/login \
+curl -X POST http://43.248.184.131:6760/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"app":"friend","kami":"DV-XXXX","device":{"fingerprint":"dev-0001"},"ts":'"$(date +%s)"',"nonce":"'"$(openssl rand -hex 16)"'"}'
 
 # 3) 心跳（把 <access> 换成上一步的 access_token）
-curl -H 'Authorization: Bearer <access>' https://net.namikao.com/v1/session
+curl -H 'Authorization: Bearer <access>' http://43.248.184.131:6760/v1/session
 
 # 4) 扣一次功能
-curl -X POST https://net.namikao.com/v1/consume \
+curl -X POST http://43.248.184.131:6760/v1/consume \
   -H 'Authorization: Bearer <access>' -H 'Content-Type: application/json' \
   -d '{"entitlement_code":"basic","nonce":"'"$(openssl rand -hex 16)"'"}'
 ```

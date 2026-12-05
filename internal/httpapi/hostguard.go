@@ -5,20 +5,21 @@ import (
 	"strings"
 )
 
-// hostGuard 按子域收紧可达路径：管理端、代理端、客户端各自只能打自己的接口。
-// 子域隔离后，即便某端页面被注入脚本，也读不到另一端的响应（cookie 也按域隔离）。
+// hostGuard 可选的 Host 收紧：只有显式配置了某个 Host 才按它限制可达路径。
+// 同源 IP 直连部署下四个 Host 全部留空，任意 Host（含 43.248.184.131:6760）都放行；
+// 三端本就由路径（/admin/*、/agent/*、/v1/*、页面）和 role 参数区分。
 func (s *Server) hostGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := stripPort(r.Host)
 		path := r.URL.Path
 
 		switch {
-		case host == s.adminHost:
+		case s.adminHost != "" && host == s.adminHost:
 			if hasAnyPrefix(path, "/agent/", "/v1/", "/open/") {
 				notFound(w)
 				return
 			}
-		case host == s.agentHost:
+		case s.agentHost != "" && host == s.agentHost:
 			if hasAnyPrefix(path, "/admin/", "/v1/", "/open/") {
 				notFound(w)
 				return
@@ -37,7 +38,7 @@ func (s *Server) hostGuard(next http.Handler) http.Handler {
 				return
 			}
 		}
-		// 其他 Host（本地 127.0.0.1 等）不限制，方便调试
+		// 其他 Host（IP 直连、本地 127.0.0.1 等）不限制，方便调试
 		next.ServeHTTP(w, r)
 	})
 }

@@ -17,6 +17,7 @@ import (
 // Options 服务端启动参数，集中传避免构造函数参数爆炸。
 type Options struct {
 	Env        string
+	BaseURL    string // 对外基址（如 http://43.248.184.131:6760），空则对外链接用相对路径
 	Static     fs.FS
 	TicketKey  ed25519.PrivateKey
 	AdminHost  string
@@ -41,6 +42,7 @@ type Server struct {
 	ticketKey     ed25519.PrivateKey
 	log           *slog.Logger
 	env           string
+	baseURL       string
 	adminHost     string
 	agentHost     string
 	netHost       string
@@ -79,6 +81,7 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 		ticketKey:     opt.TicketKey,
 		log:           log,
 		env:           opt.Env,
+		baseURL:       opt.BaseURL,
 		adminHost:     opt.AdminHost,
 		agentHost:     opt.AgentHost,
 		netHost:       opt.NetHost,

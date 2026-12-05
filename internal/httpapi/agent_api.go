@@ -32,9 +32,9 @@ func agentFrom(r *http.Request) agentCtx {
 func (s *Server) requireAgent(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		cookie, err := r.Cookie(s.agentCookieName())
+		cookie, err := r.Cookie(s.agentCookieName(r))
 		if err != nil {
-			if _, aerr := r.Cookie(s.adminCookieName()); aerr == nil {
+			if _, aerr := r.Cookie(s.adminCookieName(r)); aerr == nil {
 				writeErr(w, http.StatusForbidden, CodeUnauthorized, "管理端会话不能访问代理端")
 				return
 			}
@@ -75,34 +75,35 @@ func (s *Server) requireAgent(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Server) agentCookieName() string {
-	if s.env == "prod" {
+func (s *Server) agentCookieName(r *http.Request) string {
+	// 同 admin：只有 HTTPS 才用 __Host- 前缀 + Secure，HTTP 直连用普通 cookie。
+	if requestIsSecure(r) {
 		return "__Host-devour_agent"
 	}
 	return "devour_agent"
 }
 
-func (s *Server) setAgentCookie(w http.ResponseWriter, token string, expires int64) {
+func (s *Server) setAgentCookie(w http.ResponseWriter, r *http.Request, token string, expires int64) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.agentCookieName(),
+		Name:     s.agentCookieName(r),
 		Value:    token,
 		Path:     "/",
 		Expires:  time.Unix(expires, 0),
 		MaxAge:   int(agent.SessionTTL / time.Second),
 		HttpOnly: true,
-		Secure:   s.env == "prod",
+		Secure:   requestIsSecure(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
 
-func (s *Server) clearAgentCookie(w http.ResponseWriter) {
+func (s *Server) clearAgentCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.agentCookieName(),
+		Name:     s.agentCookieName(r),
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   s.env == "prod",
+		Secure:   requestIsSecure(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -134,7 +135,7 @@ func (s *Server) agentLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lim.Reset("agent:login:acct:" + req.Name)
-	s.setAgentCookie(w, res.Token, res.ExpiresAt)
+	s.setAgentCookie(w, r, res.Token, res.ExpiresAt)
 	writeData(w, map[string]any{
 		"csrf_token":  res.CSRF,
 		"expires_at":  res.ExpiresAt,
@@ -151,7 +152,7 @@ func (s *Server) agentLogout(w http.ResponseWriter, r *http.Request) {
 	if err := s.agents.Logout(r.Context(), c.Session.ID); err != nil {
 		s.log.Error("代理登出失败", "err", err)
 	}
-	s.clearAgentCookie(w)
+	s.clearAgentCookie(w, r)
 	writeData(w, map[string]any{"logged_out": true})
 }
 

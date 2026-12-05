@@ -20,9 +20,7 @@ interface QueryResult {
   unbind_ticket?: string
 }
 
-const host = location.hostname
-const isLocal = host === 'localhost' || host === '127.0.0.1' || host === ''
-const unbindURL = isLocal ? '/?role=unbind' : 'https://unbind.namikao.com/'
+const unbindURL = '/?role=unbind'
 
 const kami = ref('')
 const captchaId = ref('')

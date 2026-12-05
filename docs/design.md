@@ -10,7 +10,7 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 
 - 协议从零设计，不依赖、不兼容任何现有验证平台。
 - 全新数据库，不导入任何历史数据。
-- 客户端只与 `net.namikao.com` 通信。
+- 客户端只与 `http://43.248.184.131:6760` 通信（IP 直连，无域名）。
 
 服务的三种角色：运营方（管理端）、代理（代理端）、终端用户（卡密 + 查卡页）。
 
@@ -19,10 +19,11 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 ### 目标
 
 - 服务端权威：授权、设备绑定、吊销、额度全部由服务端判定。
-- 链路可信：TLS（`net.namikao.com`），令牌为不透明随机串，库里只存哈希。
+- 链路：当前部署为 IP + 端口直连 HTTP（6760），无 TLS；令牌为不透明随机串，库里只存哈希。
+  若要在公网长期暴露，可在前面加一层 TLS 反代（服务端按 `X-Forwarded-Proto` 自动用 Secure cookie）。
 - 可运营：卡密、设备、在线、代理、账单、权限、版本、公告、对接，一套后台管完。
 - 可审计：所有管理操作写入哈希链，改不了、改了能发现。
-- 可本地开发：全部功能在本地 SQLite + HTTP 跑通，服务器只负责 TLS 与进程守护。
+- 可本地开发：全部功能在本地 SQLite + HTTP 跑通，服务器只负责进程守护。
 
 ### 非目标
 
@@ -50,13 +51,11 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 
 ```
                 ┌──────────────────────────────┐
-  浏览器 ──TLS──▶│ nginx 443                    │
-                │  net.namikao.com             │
-                │  limit_req / HSTS / CSP      │
+  浏览器 ─HTTP─▶│ devour-authd 0.0.0.0:6760    │
+                │  （同源，无 nginx / TLS）      │
                 └──────────────┬───────────────┘
-                               │ 127.0.0.1:6760
+                               │
                 ┌──────────────▼───────────────┐
-                │ devour-authd (Go 单二进制)     │
                 │  httpapi / auth / card        │
                 │  device / session / agent     │
                 │  policy / entitlement         │
@@ -85,8 +84,8 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 - 管理账号可以绑定一个应用（`admins.app_id`）：绑定后所有管理接口只作用于该应用
   （查询无视传入的 `app_id`，按 id 操作别的应用的对象一律 404），账号/审计/安全/运营/应用管理
   只对全局管理员开放。TOTP 按账号可选，不绑 `totp_secret` 的账号登录不需要动态码。
-- 三端各用独立子域：`admin.namikao.com` / `agent.namikao.com` / `net.namikao.com`，
-  cookie 按域天然隔离；服务端 `hostGuard` 再按子域限制可达路径。
+- 三端同源，靠路径与 role 参数区分：管理端 `/login?role=admin`、代理端 `/login?role=agent`、
+  解绑页 `/?role=unbind`、官网/查卡 `/`、`/query`；`DEVOUR_*_HOST` 留空时 `hostGuard` 不按 Host 限制。
 - `/admin/*` 只认 admin 会话，`/agent/*` 只认 agent 会话，交叉访问一律 `403`。
 - 授权检查写在每个 handler，不依赖前端隐藏菜单。
 - 代理查询强制 `agent_id IN (自己, 下级)`，在 SQL 层拼条件。
@@ -485,7 +484,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 
 ### 10.2 自助解绑
 
-- 独立域名 `unbind.namikao.com`（`DEVOUR_UNBIND_HOST`），只挂解绑页与 `/v1/query*`。
+- 同源解绑页 `/?role=unbind`（`DEVOUR_UNBIND_HOST` 留空即可），只挂解绑页与 `/v1/query*`。
 - 流程：卡密 + 验证码 → 查状态与已绑设备（指纹脱敏）→ 勾选设备解绑。
   查卡返回 5 分钟有效的 `unbind_ticket`，解绑时校验，不必再输一次验证码。
 - 卡密验证模式：`card_mode=paid|free`。`free` 时服务端不校验卡密，只在 `/v1/meta`
@@ -507,7 +506,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 ## 11. 代理体系
 
 - 两级：`parent_id` 自关联，`level=1` 或 `2`，最多两级。
-- 下级开通：一级代理创建下级后拿到专属链接 `agent.namikao.com/<slug>`（`agents.login_slug`），
+- 下级开通：一级代理创建下级后拿到专属链接 `<基址>/xj/<slug>?role=agent`（`agents.login_slug`，
   下级打开链接自己设密码并登录（一次性，`password_set` 置 1）；也可以由上级直接给初始密码。
 - 上级可以给下级设价格模板（每档不得低于自己的成本）、划额度、设权限（不超过自己）、冻结/解冻。
 - 价格模板：管理员建模板（天卡/周卡/月卡/永久卡/自定义时间各一个固定价），代理绑定模板后
@@ -524,7 +523,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 
 ## 12. 认证协议
 
-所有接口 JSON，HTTPS。统一错误：
+所有接口 JSON。当前经 `http://43.248.184.131:6760` 直连（如需 TLS 自加反代）。统一错误：
 
 ```json
 { "ok": false, "code": "CARD_EXPIRED", "message": "卡密已到期", "server_time": 1795709714 }
@@ -675,7 +674,8 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 - 10 个一次性恢复码，只在创建时显示。
 - 失败 5 次锁 15 分钟，按账号 + IP 双维度；新 IP 登录额外要求 TOTP。
 - 会话空闲 30 分钟、绝对 12 小时；新登录踢旧会话。
-- Cookie：`__Host-` 前缀、`HttpOnly`、`Secure`、`SameSite=Strict`，配 CSRF 双提交。
+- Cookie：`HttpOnly`、`SameSite=Strict`，配 CSRF 双提交；HTTPS（含本机反代 `X-Forwarded-Proto`）
+  时用 `__Host-` 前缀 + `Secure`，纯 HTTP 直连时去掉前缀与 `Secure`，否则浏览器拒收。
 
 ### 16.2 授权
 
@@ -707,9 +707,10 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 
 ### 16.5 网络
 
-- TLS 1.2+，HSTS，`X-Frame-Options: DENY`，CSP。
-- 管理端与代理端分属不同子域，cookie 不跨域；同一份二进制按 Host 路由到不同前端。
-- 6760 只监听 `127.0.0.1`。
+- 当前：`0.0.0.0:6760` 直连 HTTP，无 HSTS / TLS；原先由 nginx 加的 `X-Frame-Options` / CSP
+  等响应头也随 nginx 一并去掉，如需保留在反代层补回。
+- 三端同源，管理端与代理端靠路径和独立 cookie 名隔离；同一份二进制按 `/admin/*`、`/agent/*` 路由。
+- 若要恢复 TLS，在前端加反代并转发 `X-Forwarded-Proto: https`，cookie 会自动切回 `__Host-` + Secure。
 
 ### 16.6 边界
 
@@ -721,8 +722,7 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 
 见 `docs/runbook.md`。要点：
 
-- 域名 `net.namikao.com` → `<server>`，certbot 签证书。
-- systemd 守护，二进制 + SQLite。
+- 地址 `http://43.248.184.131:6760` 直连，systemd 守护，二进制 + SQLite。
 - 每小时 `.backup` + GPG，保留 14 天。
 - 健康检查 `GET /healthz`。
 - 部署由本地脚本执行，CI 只做校验，不做 CD。

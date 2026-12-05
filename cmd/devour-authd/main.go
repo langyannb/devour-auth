@@ -104,6 +104,7 @@ func run() error {
 		Addr: cfg.ListenAddr,
 		Handler: httpapi.New(st, log, httpapi.Options{
 			Env:        cfg.Env,
+			BaseURL:    cfg.BaseURL,
 			Static:     webui.FS(),
 			TicketKey:  priv,
 			AdminHost:  cfg.AdminHost,
