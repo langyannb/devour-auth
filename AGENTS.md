@@ -10,8 +10,8 @@
 | 形态 | 网络验证服务端 + 管理端 + 代理端，不含客户端 |
 | 语言 | Go 1.26（服务端）、TypeScript（前端） |
 | 数据库 | SQLite WAL；换 Postgres 只改 `internal/store` |
-| 部署 | 单二进制，systemd，nginx TLS |
-| 域名 | `net.namikao.com` |
+| 部署 | 单二进制，systemd，监听 `0.0.0.0:6760`，IP 直连（无 nginx / TLS） |
+| 入口 | 同源 `http://43.248.184.131:6760`：`/login?role=admin`、`/login?role=agent`、`/?role=unbind`、`/`、`/query` |
 
 ## 2. 硬约束
 
@@ -55,7 +55,7 @@ make web          # Vite
 make test         # go test + vue-tsc
 make check        # fmt + lint + test
 make build        # 当前平台
-make deploy HOST=root@<server>
+make deploy HOST=root@43.248.184.131
 ```
 
 ## 4. 验证
@@ -95,5 +95,8 @@ make deploy HOST=root@<server>
 - 发卡参数：天/周/月/永久/自定义时间；「单码卡密」是时长倍数，「卡密数量」是张数。
 - 代理权限（能否设设备数量、能否自定义卡密、单批上限）由管理员逐代理配置。
 - CSRF token 在 sessionStorage（按标签页隔离）；`GET /admin/api/me` 返回当前会话的 token，前端恢复登录态时写回。
+- 同源部署，三端靠路径（`/admin/*`、`/agent/*`、`/v1/*`）与 `?role=` 区分；`DEVOUR_*_HOST` 留空即不按 Host 限制。
+- cookie 按请求 scheme 分支：HTTPS（含本机反代 `X-Forwarded-Proto`）才用 `__Host-` 前缀 + `Secure`；
+  纯 HTTP 直连用普通名且不带 `Secure`，否则浏览器拒收、登录态直接坏。CSRF 校验两条链路都在。
 - 登录后 5 分钟内做敏感操作免二次验证，超过才要 reauth。
 - 发卡页自动维护 `_quick_duration` / `_quick_forever` 两个内部策略，界面已隐藏。

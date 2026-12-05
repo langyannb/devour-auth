@@ -1,18 +1,21 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { agentAuthed, authed, tryRestore, tryRestoreAgent } from './api'
 
-// 子域决定端：admin.* → 管理端，agent.* → 代理端，unbind.* → 终端自解绑页，
-// 其余 → 官网/查卡。本地开发用 ?role=agent 切到代理端。
+// 同源部署：用 ?role= 选择入口（admin / agent / unbind / public），不再按子域区分。
+// 站内跳转和刷新会丢 query，所以本标签页把角色记在 sessionStorage；新标签页需重新带 ?role=。
+const ROLE_KEY = 'devour_role'
 const host = location.hostname
 const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === ''
-// ?role= 只在本地生效，线上域名不接受外部强制切入口
-const forced = isLocalHost ? new URLSearchParams(location.search).get('role') : null
-const isUnbind = host.startsWith('unbind.') || forced === 'unbind'
-const isAgent = host.startsWith('agent.') || forced === 'agent'
-// ?role=public 本地看官网首页（默认 127.0.0.1 走管理端）
-const isPublic = forced === 'public'
-const isAdmin = host.startsWith('admin.') || forced === 'admin' ||
-  host === 'localhost' || host === '127.0.0.1' || host === ''
+const requested = new URLSearchParams(location.search).get('role')
+const validRoles = ['admin', 'agent', 'unbind', 'public']
+const role = validRoles.includes(requested ?? '')
+  ? (requested as string)
+  : sessionStorage.getItem(ROLE_KEY) ?? (isLocalHost ? 'admin' : 'public')
+if (validRoles.includes(role)) sessionStorage.setItem(ROLE_KEY, role)
+const isUnbind = role === 'unbind'
+const isAgent = role === 'agent'
+const isPublic = role === 'public'
+const isAdmin = role === 'admin'
 
 const adminRoutes: RouteRecordRaw[] = [
   { path: '/login', meta: { title: '登录' }, component: () => import('./views/Login.vue') },
@@ -51,7 +54,7 @@ const adminRoutes: RouteRecordRaw[] = [
 
 const agentRoutes: RouteRecordRaw[] = [
   { path: '/login', meta: { title: '登录' }, component: () => import('./views/agent/Login.vue') },
-  // 下级代理专属链接：agent.域名/<slug>
+  // 下级代理专属链接：/xj/<slug>?role=agent
   { path: '/xj/:code', name: 'agent-invite', component: () => import('./views/agent/Invite.vue') },
   { path: '/:code', redirect: (to) => `/xj/${to.params.code}` },
   {
@@ -74,9 +77,10 @@ const agentRoutes: RouteRecordRaw[] = [
 const publicRoutes: RouteRecordRaw[] = [
   { path: '/', meta: { title: '自托管授权服务' }, component: () => import('./views/public/Landing.vue') },
   { path: '/query', meta: { title: '卡密查询' }, component: () => import('./views/public/Query.vue') },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
-// 解绑页单独一个域，只挂这一条路由，任何其它路径回首页。
+// 解绑页同源，只挂这一条路由（入口 /?role=unbind），任何其它路径回首页。
 const unbindRoutes: RouteRecordRaw[] = [
   { path: '/', meta: { title: '设备解绑' }, component: () => import('./views/public/Unbind.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },

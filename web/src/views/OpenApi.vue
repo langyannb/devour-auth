@@ -26,7 +26,8 @@ const loading = ref(false)
 
 const appCode = ref('YOUR_APP_CODE')
 const clientLang = ref<ClientLang>('csharp')
-const clientCode = computed(() => clientSample(clientLang.value, appCode.value, 'https://net.namikao.com'))
+const baseURL = location.origin
+const clientCode = computed(() => clientSample(clientLang.value, appCode.value, baseURL))
 
 const showCreate = ref(false)
 const busy = ref(false)
@@ -179,7 +180,7 @@ nonce = secrets.token_hex(16)
 msg = f"{METHOD}\\n{PATH}\\n{ts}\\n{nonce}\\n{BODY}"
 sig = hmac.new(SECRET.encode(), msg.encode(), hashlib.sha256).hexdigest()
 
-r = requests.request(METHOD, "https://net.namikao.com" + PATH, data=BODY, headers={
+r = requests.request(METHOD, "${baseURL}" + PATH, data=BODY, headers={
     "Content-Type": "application/json",
     "X-Api-Key": KEY_ID,
     "X-Timestamp": ts,
@@ -199,7 +200,7 @@ const ts = String(Math.floor(Date.now() / 1000))
 const nonce = crypto.randomBytes(16).toString('hex')
 const sig = crypto.createHmac('sha256', SECRET).update([METHOD, PATH, ts, nonce, BODY].join('\\n')).digest('hex')
 
-const res = await fetch('https://net.namikao.com' + PATH, {
+const res = await fetch('${baseURL}' + PATH, {
   method: METHOD,
   body: BODY || undefined,
   headers: { 'Content-Type': 'application/json', 'X-Api-Key': KEY_ID, 'X-Timestamp': ts, 'X-Nonce': nonce, 'X-Signature': sig },
@@ -221,7 +222,7 @@ var msg = $"{method}\\n{path}\\n{ts}\\n{nonce}\\n{body}";
 using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
 var sig = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(msg))).ToLower();
 
-var req = new HttpRequestMessage(new HttpMethod(method), "https://net.namikao.com" + path);
+var req = new HttpRequestMessage(new HttpMethod(method), "${baseURL}" + path);
 if (body.Length > 0) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
 req.Headers.Add("X-Api-Key", keyId);
 req.Headers.Add("X-Timestamp", ts);
@@ -251,7 +252,7 @@ var msg = method + "\\n" + path + "\\n" + ts + "\\n" + nonce + "\\n" + body;
 var mac = Mac.getInstance("HmacSHA256");
 mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
 var sig = HexFormat.of().formatHex(mac.doFinal(msg.getBytes(StandardCharsets.UTF_8)));
-// HttpRequest.newBuilder(URI.create("https://net.namikao.com" + path))
+// HttpRequest.newBuilder(URI.create("${baseURL}" + path))
 //   .header("X-Api-Key", keyId).header("X-Timestamp", ts)
 //   .header("X-Nonce", nonce).header("X-Signature", sig)`
   }
@@ -266,7 +267,7 @@ $ts = (string)time();
 $nonce = bin2hex(random_bytes(16));
 $sig = hash_hmac('sha256', "$method\\n$path\\n$ts\\n$nonce\\n$body", $secret);
 
-$ch = curl_init("https://net.namikao.com" . $path);
+$ch = curl_init("${baseURL}" . $path);
 curl_setopt_array($ch, [
     CURLOPT_CUSTOMREQUEST => $method,
     CURLOPT_POSTFIELDS => $body,

@@ -974,5 +974,5 @@ export function clientSample(lang: ClientLang, appCode: string, baseUrl: string)
   const source = lang === 'csharp' ? CSHARP : lang === 'python' ? PYTHON : CPP
   return source
     .replaceAll('@@APP_CODE@@', appCode || 'YOUR_APP_CODE')
-    .replaceAll('@@BASE_URL@@', baseUrl || 'https://net.namikao.com')
+    .replaceAll('@@BASE_URL@@', baseUrl || (typeof location !== 'undefined' ? location.origin : ''))
 }

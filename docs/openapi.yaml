@@ -12,7 +12,7 @@ info:
 
     `path` 不含域名与查询串；`body` 为原始 JSON 文本，GET 时为空串。
 servers:
-  - url: https://net.namikao.com
+  - url: http://43.248.184.131:6760
 security: []
 paths:
   /open/v1/cards/quick:

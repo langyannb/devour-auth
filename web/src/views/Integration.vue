@@ -25,9 +25,7 @@ const notice = ref('')
 const busy = ref(false)
 const shown = ref<Record<number, boolean>>({})
 
-const loginURL = location.hostname.startsWith('admin.')
-  ? 'https://admin.namikao.com/login'
-  : `${location.origin}/login`
+const loginURL = `${location.origin}/login?role=admin`
 
 async function load() {
   err.value = ''

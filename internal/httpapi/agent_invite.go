@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/auth"
@@ -24,10 +25,11 @@ func (s *Server) agentInviteLink(slug string) string {
 	if slug == "" {
 		return ""
 	}
-	if s.agentHost == "" {
-		return "/" + slug
+	path := "/xj/" + slug + "?role=agent"
+	if s.baseURL == "" {
+		return path
 	}
-	return "https://" + s.agentHost + "/xj/" + slug
+	return strings.TrimRight(s.baseURL, "/") + path
 }
 
 // agentInviteInfo 专属链接打开时读下级信息（免登录，凭 slug）。
@@ -101,7 +103,7 @@ func (s *Server) agentInviteActivate(w http.ResponseWriter, r *http.Request) {
 		s.writeAPIError(w, err)
 		return
 	}
-	s.setAgentCookie(w, res.Token, res.ExpiresAt)
+	s.setAgentCookie(w, r, res.Token, res.ExpiresAt)
 	writeData(w, map[string]any{
 		"csrf_token":  res.CSRF,
 		"expires_at":  res.ExpiresAt,

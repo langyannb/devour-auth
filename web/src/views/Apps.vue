@@ -27,9 +27,7 @@ const tenant = ref<Tenant | null>(null)
 const tenantText = ref('')
 const copied = ref(false)
 
-const adminLoginURL = location.hostname.startsWith('admin.')
-  ? 'https://admin.namikao.com/login'
-  : `${location.origin}/login`
+const adminLoginURL = `${location.origin}/login?role=admin`
 
 function buildTenantText(t: Tenant) {
   const lines = [
