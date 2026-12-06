@@ -1,0 +1,37 @@
+/* DataV 风格皮肤：变量只在 .dv-screen 内生效，页面离开即失效。 */
+.dv-screen {
+  --dv-bg: #0a1020;
+  --dv-bg-soft: #0d1a2e;
+  --dv-panel: rgba(10, 22, 40, 0.66);
+  --dv-line: #1b3352;
+  --dv-line-bright: #2f6a9e;
+  --dv-cyan: #22d3ee;
+  --dv-blue: #3b82f6;
+  --dv-violet: #8b5cf6;
+  --dv-green: #34d399;
+  --dv-amber: #fbbf24;
+  --dv-red: #f87171;
+  --dv-text: #e6f2ff;
+  --dv-dim: #7f9dc0;
+  --dv-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+}
+
+@keyframes dv-scan {
+  0% { transform: translateY(-140px); opacity: 0; }
+  12% { opacity: 0.75; }
+  88% { opacity: 0.75; }
+  100% { transform: translateY(100vh); opacity: 0; }
+}
+
+@keyframes dv-flicker {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-screen *,
+  .dv-screen *::before,
+  .dv-screen *::after {
+    animation: none !important;
+  }
+}

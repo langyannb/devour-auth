@@ -69,7 +69,7 @@ onMounted(load)
   <div>
     <n-space style="margin-bottom: 12px">
       <n-button size="small" @click="load">刷新</n-button>
-      <span style="font-size: 13px; color: #888">在线 {{ total }} 个会话</span>
+      <span style="font-size: 13px; color: var(--dv-dim)">在线 {{ total }} 个会话</span>
     </n-space>
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
     <n-data-table :columns="columns" :data="rows" :loading="loading" size="small" :bordered="false" :scroll-x="950" />

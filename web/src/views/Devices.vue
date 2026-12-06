@@ -97,7 +97,7 @@ onMounted(load)
   <div>
     <n-space style="margin-bottom: 12px" :wrap="true">
       <n-input v-model:value="fp" placeholder="设备指纹包含" style="width: 220px" clearable @keyup.enter="search" />
-      <n-space align="center"><span style="font-size: 13px; color: #666">含已解绑</span><n-switch v-model:value="showAll" @update:value="search" /></n-space>
+      <n-space align="center"><span style="font-size: 13px; color: var(--dv-dim)">含已解绑</span><n-switch v-model:value="showAll" @update:value="search" /></n-space>
       <n-button type="primary" @click="search">查询</n-button>
     </n-space>
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>

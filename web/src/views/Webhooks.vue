@@ -112,9 +112,9 @@ onMounted(load)
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
     <n-alert v-if="notice" type="success" style="margin-bottom: 12px">{{ notice }}</n-alert>
     <n-alert v-if="secret" type="warning" style="margin-bottom: 12px">
-      <div style="font-size: 12px; color: #888">校验签名用的 secret（只显示这一次）：</div>
+      <div style="font-size: 12px; color: var(--dv-dim)">校验签名用的 secret（只显示这一次）：</div>
       <div style="font-family: monospace; word-break: break-all">{{ secret }}</div>
-      <div style="font-size: 12px; color: #888; margin-top: 6px">
+      <div style="font-size: 12px; color: var(--dv-dim); margin-top: 6px">
         对方收到请求后，用 `hex(hmac_sha256(secret, body))` 与头 `X-Devour-Signature` 比对。
       </div>
     </n-alert>

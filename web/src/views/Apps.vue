@@ -162,7 +162,7 @@ onMounted(load)
           <n-input v-model:value="tenantForm.password" placeholder="留空则随机生成" />
         </n-form-item>
       </n-form>
-      <p style="margin: 0 0 12px; font-size: 12px; color: #8b93a7">
+      <p style="margin: 0 0 12px; font-size: 12px; color: var(--dv-dim)">
         会一次建好：应用、绑定该应用的管理员（不需要动态验证码）、开放接口密钥。
         密码只显示这一次，密钥随时能在「对接信息」查看。
       </p>
@@ -174,7 +174,7 @@ onMounted(load)
 
     <n-modal :show="tenant !== null" preset="card" title="已开通，复制发给对方" style="width: min(620px, 94vw)"
       @update:show="(v: boolean) => { if (!v) tenant = null }">
-      <p style="margin: 0 0 10px; font-size: 12px; color: #c2410c">密码和恢复码只显示这一次；API 密钥随时可在「对接信息」查看。</p>
+      <p style="margin: 0 0 10px; font-size: 12px; color: var(--dv-amber)">密码和恢复码只显示这一次；API 密钥随时可在「对接信息」查看。</p>
       <pre class="onboard">{{ tenantText }}</pre>
       <n-space justify="end" style="margin-top: 12px">
         <n-button @click="tenant = null">关闭</n-button>
@@ -203,8 +203,8 @@ onMounted(load)
   overflow: auto;
   padding: 14px;
   border-radius: 10px;
-  background: #f7faf8;
-  border: 1px solid #e8eeeb;
+  background: var(--dv-bg-soft);
+  border: 1px solid var(--dv-line);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.8;

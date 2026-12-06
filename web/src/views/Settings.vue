@@ -151,7 +151,7 @@ onMounted(() => {
     </n-card>
 
     <n-card title="运营策略" size="small" style="margin-bottom: 16px">
-      <p style="margin: 0; color: #667085; font-size: 13px">
+      <p style="margin: 0; color: var(--dv-dim); font-size: 13px">
         卡密验证、设备/IP 验证、解绑策略已经移到「运营」页统一管理。
       </p>
     </n-card>
@@ -164,7 +164,7 @@ onMounted(() => {
           <span>下次</span>
           <span>说明</span>
         </div>
-        <div v-if="opsRows.length === 0" style="color: #888; padding: 8px 0">暂无状态</div>
+        <div v-if="opsRows.length === 0" style="color: var(--dv-dim); padding: 8px 0">暂无状态</div>
         <div v-for="row in opsRows" :key="row.name" class="ops-row">
           <span>{{ row.name }}</span>
           <span class="ops-time">{{ row.last }}</span>
@@ -182,15 +182,15 @@ onMounted(() => {
       </template>
 
       <template v-if="setup">
-        <p style="margin: 0 0 12px; color: #666">
+        <p style="margin: 0 0 12px; color: var(--dv-dim)">
           用验证器 App 扫码（或手动输入密钥），然后填一次动态码确认。
         </p>
         <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
-          <img :src="qr" alt="TOTP 二维码" style="width: 180px; height: 180px" />
+          <img :src="qr" alt="TOTP 二维码" style="width: 180px; height: 180px; border-radius: 8px; background: #fff" />
           <div style="min-width: 200px; flex: 1">
-            <div style="color: #666; font-size: 12px">发行方 / 账户</div>
+            <div style="color: var(--dv-dim); font-size: 12px">发行方 / 账户</div>
             <div style="margin-bottom: 8px">{{ setup.issuer }} / {{ setup.account }}</div>
-            <div style="color: #666; font-size: 12px">密钥（手动输入用）</div>
+            <div style="color: var(--dv-dim); font-size: 12px">密钥（手动输入用）</div>
             <div style="font-family: monospace; word-break: break-all; margin-bottom: 12px">{{ setup.secret }}</div>
             <n-form label-placement="top">
               <n-form-item label="6 位动态码">
@@ -203,14 +203,14 @@ onMounted(() => {
       </template>
 
       <template v-else-if="!me?.totp_enabled">
-        <p style="margin: 0 0 12px; color: #666">
+        <p style="margin: 0 0 12px; color: var(--dv-dim)">
           用验证器 App（Ente Auth、Google Authenticator 等）扫码绑定，登录时需要输入 6 位动态码。
         </p>
         <n-button type="primary" :loading="busy" @click="startSetup">绑定验证器</n-button>
       </template>
 
       <template v-else>
-        <p style="margin: 0 0 12px; color: #666">换手机或换验证器时重新绑定；关闭后登录只需密码，安全性会下降。</p>
+        <p style="margin: 0 0 12px; color: var(--dv-dim)">换手机或换验证器时重新绑定；关闭后登录只需密码，安全性会下降。</p>
         <n-space :wrap="true">
           <n-button v-if="!showDisable" :loading="busy" @click="startSetup">更换验证器</n-button>
           <n-button v-if="!showDisable" @click="showDisable = true">关闭动态验证</n-button>
@@ -240,20 +240,20 @@ onMounted(() => {
   align-items: center;
   padding: 8px 0;
   font-size: 13px;
-  border-bottom: 1px solid rgba(18, 21, 28, 0.05);
+  border-bottom: 1px solid var(--dv-line);
   min-width: 520px;
 }
 .ops-row:last-child {
   border-bottom: none;
 }
 .ops-head {
-  color: #6b7280;
+  color: var(--dv-dim);
   font-weight: 500;
 }
 .ops-time {
   font-variant-numeric: tabular-nums;
 }
 .ops-note {
-  color: #8b93a7;
+  color: var(--dv-dim);
 }
 </style>

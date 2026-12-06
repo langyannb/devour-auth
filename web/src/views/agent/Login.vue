@@ -39,8 +39,8 @@ async function submit() {
 </script>
 
 <template>
-  <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f2f7f4">
-    <n-card title="Devour 代理端" style="width: min(360px, 92vw)">
+  <div class="login-wrap">
+    <n-card class="login-card" title="Devour 代理端">
       <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
       <n-form @keyup.enter="submit">
         <n-form-item label="代理名">
@@ -54,3 +54,22 @@ async function submit() {
     </n-card>
   </div>
 </template>
+
+<style scoped>
+/* 深蓝底对齐 App.vue 的启动骨架；卡片底色与描边交给深色主题，这里只加一层青色辉光 */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(34, 211, 238, 0.12), transparent 70%),
+    radial-gradient(120% 90% at 50% 0%, #0f2430 0%, #0a121a 55%, #07090d 100%);
+}
+.login-card {
+  width: min(360px, 92vw);
+  border: 1px solid var(--dv-line);
+  box-shadow: 0 0 48px -14px rgba(34, 211, 238, 0.45);
+}
+</style>

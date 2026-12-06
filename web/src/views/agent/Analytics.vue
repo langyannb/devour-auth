@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { NAlert, NButton, NCard, NRadioButton, NRadioGroup } from 'naive-ui'
-import BarList from '../../components/charts/BarList.vue'
-import DonutChart from '../../components/charts/DonutChart.vue'
-import StatStrip from '../../components/StatStrip.vue'
-import TrendChart from '../../components/charts/TrendChart.vue'
 import { agentApi } from '../../api'
 import { formatTs, formatYuan, kindLabels, statusLabels } from '../../utils'
+import DvScreen from '../../components/dv/DvScreen.vue'
+import DvPanel from '../../components/dv/DvPanel.vue'
+import DvStat from '../../components/dv/DvStat.vue'
+import DonutChart from '../../components/charts/DonutChart.vue'
+import TrendChart from '../../components/charts/TrendChart.vue'
 
 interface Point { day: string; issued: number; activated: number }
 interface Analytics {
@@ -20,13 +20,13 @@ interface Analytics {
   server_time: number
 }
 
-const palette = ['#18a058', '#06b6d4', '#6366f1', '#f59e0b', '#ef4444', '#94a3b8']
+const palette = ['#22d3ee', '#8b5cf6', '#3b82f6', '#fbbf24', '#f87171', '#7f9dc0']
 const statusColor: Record<string, string> = {
-  unused: '#94a3b8',
-  active: '#18a058',
-  expired: '#f59e0b',
-  exhausted: '#f97316',
-  banned: '#ef4444',
+  unused: '#7f9dc0',
+  active: '#34d399',
+  expired: '#fbbf24',
+  exhausted: '#fb923c',
+  banned: '#f87171',
   recycled: '#64748b',
 }
 
@@ -34,6 +34,11 @@ const data = ref<Analytics | null>(null)
 const days = ref(30)
 const err = ref('')
 const loading = ref(false)
+
+// 代理名 / 等级来自登录时写入的会话标记，不额外发请求。
+const whoRaw = sessionStorage.getItem('devour_agent_name') ?? ''
+const who = whoRaw.split(' · ')[0]
+const whoLevel = whoRaw.match(/ · L(\d+)/)?.[1] ?? ''
 
 async function load() {
   loading.value = true
@@ -45,6 +50,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function pick(n: number) {
+  if (days.value === n) return
+  days.value = n
+  load()
 }
 
 const series = computed(() => {
@@ -61,8 +72,8 @@ const series = computed(() => {
 
 const labels = computed(() => series.value.map((t) => t.day.slice(5)))
 const trendSeries = computed(() => [
-  { name: '出卡', color: '#18a058', values: series.value.map((t) => t.issued) },
-  { name: '激活', color: '#6366f1', values: series.value.map((t) => t.activated) },
+  { name: '出卡', color: '#22d3ee', values: series.value.map((t) => t.issued) },
+  { name: '激活', color: '#8b5cf6', values: series.value.map((t) => t.activated) },
 ])
 
 const totalIssued = computed(() => series.value.reduce((n, t) => n + t.issued, 0))
@@ -80,78 +91,132 @@ const statusItems = computed(() =>
   (data.value?.by_status ?? []).map((s) => ({
     label: statusLabels[s.key] ?? s.key,
     value: s.count,
-    color: statusColor[s.key] ?? '#94a3b8',
+    color: statusColor[s.key] ?? '#7f9dc0',
   })),
 )
 
 const quotaText = computed(() => {
   const q = data.value?.quota_cents
   if (q === undefined) return '—'
-  return q < 0 ? '不限' : `${formatYuan(q)} 元`
+  return q < 0 ? '不限' : formatYuan(q)
 })
 
 const stats = computed(() => [
-  { k: '可用余额', v: quotaText.value, sub: '出卡从这里扣' },
-  { k: `${days.value} 天出卡`, v: totalIssued.value, sub: '张（含下级）' },
-  { k: `${days.value} 天激活`, v: totalActivated.value, sub: '张' },
-  { k: '卡密总数', v: cardsTotal.value, sub: '你与下级的全部卡' },
-  { k: `${days.value} 天活跃设备`, v: data.value?.active_devices ?? '—', sub: '登录过的设备' },
+  { label: '可用余额', value: quotaText.value, sub: '元 · 出卡从这里扣' },
+  { label: `${days.value} 天出卡`, value: totalIssued.value, sub: '张（含下级）' },
+  { label: `${days.value} 天激活`, value: totalActivated.value, sub: '张' },
+  { label: '卡密总数', value: cardsTotal.value, sub: '你与下级的全部卡' },
+  { label: `${days.value} 天活跃设备`, value: data.value?.active_devices ?? '—', sub: '登录过的设备' },
 ])
 
 onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <n-alert v-if="err" type="error" closable style="margin-bottom: 12px" @close="err = ''">{{ err }}</n-alert>
+  <div class="dv-page">
+    <DvScreen>
+      <header class="dv-head">
+        <div class="dv-title">
+          <i class="dv-mark" aria-hidden="true" />
+          <div>
+            <h1>代理数据</h1>
+            <span class="en">AGENT ANALYTICS</span>
+          </div>
+        </div>
+        <div class="dv-meta">
+          <span v-if="who" class="dv-badge mute">{{ who }}<template v-if="whoLevel"> L{{ whoLevel }}</template></span>
+          <span class="dv-stamp">{{ data ? `数据时间 ${formatTs(data.server_time)}` : '加载中…' }}</span>
+          <div class="dv-seg" role="group" aria-label="统计区间">
+            <button
+              v-for="n in [7, 30, 90]"
+              :key="n"
+              :class="{ on: days === n }"
+              :aria-pressed="days === n"
+              @click="pick(n)"
+            >
+              {{ n }} 天
+            </button>
+          </div>
+          <button class="dv-btn" :disabled="loading" @click="load">
+            {{ loading ? '刷新中…' : '刷新数据' }}
+          </button>
+        </div>
+      </header>
 
-    <div class="toolbar">
-      <span class="hint">{{ data ? `数据时间 ${formatTs(data.server_time)}` : '加载中…' }}</span>
-      <span class="spacer"></span>
-      <n-radio-group v-model:value="days" size="small" @update:value="load">
-        <n-radio-button :value="7">7 天</n-radio-button>
-        <n-radio-button :value="30">30 天</n-radio-button>
-        <n-radio-button :value="90">90 天</n-radio-button>
-      </n-radio-group>
-      <n-button size="small" :loading="loading" @click="load">刷新</n-button>
-    </div>
+      <div v-if="err" class="dv-alert" role="alert">
+        <span class="text">{{ err }}</span>
+        <button class="x" aria-label="关闭" @click="err = ''">×</button>
+      </div>
 
-    <StatStrip :items="stats" />
+      <div class="dv-kpis">
+        <DvStat
+          v-for="s in stats"
+          :key="s.label"
+          :label="s.label"
+          :value="s.value"
+          :sub="s.sub"
+        />
+      </div>
 
-    <div class="grid">
-      <n-card size="small" class="span-8">
-        <template #header><span class="card-title">出卡与激活</span></template>
-        <div v-if="totalIssued + totalActivated === 0" class="empty">这段时间还没有出卡记录。</div>
-        <TrendChart v-else :labels="labels" :series="trendSeries" :height="220" />
-      </n-card>
+      <div class="dv-grid12">
+        <DvPanel class="dv-span-8" title="出卡与激活" sub="按天" :height="300">
+          <TrendChart
+            v-if="totalIssued + totalActivated > 0"
+            :labels="labels"
+            :series="trendSeries"
+            :height="190"
+            theme="dark"
+          />
+          <div v-else class="dv-empty">这段时间还没有出卡记录。</div>
+        </DvPanel>
 
-      <n-card size="small" class="span-4">
-        <template #header><span class="card-title">卡类型分布</span></template>
-        <DonutChart v-if="kindItems.length" :items="kindItems" />
-        <div v-else class="empty">还没有卡密，去「出卡」生成第一批。</div>
-      </n-card>
+        <DvPanel class="dv-span-4" title="卡类型分布" sub="我 + 下级" :height="300">
+          <DonutChart v-if="kindItems.length" :items="kindItems" theme="dark" />
+          <div v-else class="dv-empty">还没有卡密，去「出卡」生成第一批。</div>
+        </DvPanel>
 
-      <n-card size="small" class="span-12">
-        <template #header><span class="card-title">卡密状态</span></template>
-        <BarList :items="statusItems" unit=" 张" />
-      </n-card>
-    </div>
+        <DvPanel class="dv-span-12" title="卡密状态" sub="全量" :height="300">
+          <DonutChart v-if="statusItems.length" :items="statusItems" theme="dark" />
+          <div v-else class="dv-empty">还没有卡密，去「出卡」生成第一批。</div>
+        </DvPanel>
+      </div>
+    </DvScreen>
   </div>
 </template>
 
 <style scoped>
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.spacer { flex: 1; }
-.hint { font-size: 12px; color: #98a2b3; }
-
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
-.span-12 { grid-column: span 12; }
-.span-8 { grid-column: span 8; }
-.span-4 { grid-column: span 4; }
-.card-title { font-size: 14px; font-weight: 600; }
-.empty { color: #98a2b3; font-size: 13px; padding: 24px 0; }
-
-@media (max-width: 760px) {
-  .span-8, .span-4 { grid-column: span 12; }
+/* 1080p 一屏：标题 44、KPI 96、面板 300、行距 14（对齐 admin 概览的压缩尺寸）。 */
+.dv-head {
+  padding-bottom: 8px;
+}
+.dv-title h1 {
+  font-size: 18px;
+  letter-spacing: 0.12em;
+}
+.dv-page :deep(.dv-inner) {
+  gap: 14px;
+}
+.dv-grid12 {
+  gap: 14px;
+}
+.dv-kpis {
+  align-items: stretch;
+  grid-auto-rows: minmax(96px, auto);
+  gap: 14px;
+}
+.dv-kpis :deep(.dv-stat) {
+  min-height: 96px;
+  padding: 10px 16px 9px;
+}
+.dv-kpis :deep(.dv-stat .label) {
+  margin-bottom: 4px;
+}
+.dv-kpis :deep(.dv-stat .value) {
+  font-size: clamp(24px, 1.9vw, 30px);
+}
+.dv-kpis :deep(.dv-stat .foot) {
+  margin-top: auto;
+  padding-top: 5px;
+  min-height: 12px;
 }
 </style>

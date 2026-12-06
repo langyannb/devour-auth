@@ -338,7 +338,7 @@ onMounted(load)
           <div style="font-family: monospace; word-break: break-all">{{ newSecret }}</div>
           <n-space style="margin-top: 8px">
             <n-button size="small" @click="copyText(newSecret)">复制 secret</n-button>
-            <span style="font-size: 12px; color: #888">secret 也在下面的表格里，随时可以再看</span>
+            <span style="font-size: 12px; color: var(--dv-dim)">secret 也在下面的表格里，随时可以再看</span>
           </n-space>
         </n-alert>
         <n-alert type="info" :bordered="false" style="margin-bottom: 12px; font-size: 12px">
@@ -370,19 +370,19 @@ onMounted(load)
         <n-card v-if="debugResult" size="small" title="响应">
           <n-tag :type="debugResult.status < 300 ? 'success' : 'error'" size="small">HTTP {{ debugResult.status }}</n-tag>
           <pre class="code">{{ debugResult.body }}</pre>
-          <div style="font-size: 12px; color: #888; margin: 8px 0 4px">实际发出的请求（签名由后端计算）</div>
+          <div style="font-size: 12px; color: var(--dv-dim); margin: 8px 0 4px">实际发出的请求（签名由后端计算）</div>
           <pre class="code">{{ debugResult.request }}</pre>
         </n-card>
       </n-tab-pane>
 
       <n-tab-pane name="docs" tab="文档与示例">
         <n-card size="small" title="签名规则" style="margin-bottom: 12px">
-          <p style="font-size: 13px; color: #4a5568; line-height: 1.9; margin: 0">
+          <p style="font-size: 13px; color: var(--dv-dim); line-height: 1.9; margin: 0">
             每个请求带四个头：<code>X-Api-Key</code>、<code>X-Timestamp</code>（Unix 秒，偏差 ≤300）、
             <code>X-Nonce</code>（5 分钟内唯一）、<code>X-Signature</code>。
           </p>
           <pre class="code">X-Signature = hex(hmac_sha256(secret, method + "\n" + path + "\n" + timestamp + "\n" + nonce + "\n" + body))</pre>
-          <p style="font-size: 13px; color: #4a5568; margin: 0">path 不含域名；GET 请求 body 为空串。</p>
+          <p style="font-size: 13px; color: var(--dv-dim); margin: 0">path 不含域名；GET 请求 body 为空串。</p>
         </n-card>
 
         <n-card size="small" title="生成调用代码">
@@ -395,7 +395,7 @@ onMounted(load)
         </n-card>
 
         <n-card size="small" title="客户端接入示例（完整文件）" style="margin-top: 12px">
-          <p style="font-size: 13px; color: #4a5568; line-height: 1.9; margin: 0 0 12px">
+          <p style="font-size: 13px; color: var(--dv-dim); line-height: 1.9; margin: 0 0 12px">
             这是给你的用户的客户端示例：登录、心跳、刷新令牌、公告与版本、错误码全部包含，
             应用 code 已经填好（<code>{{ appCode }}</code>），下载后改卡密就能跑。
             协议细节见 <code>docs/integration.md</code>。
@@ -409,7 +409,7 @@ onMounted(load)
         </n-card>
 
         <n-card size="small" title="接口清单" style="margin-top: 12px">
-          <ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 2; color: #4a5568">
+          <ul style="margin: 0; padding-left: 18px; font-size: 13px; line-height: 2; color: var(--dv-dim)">
             <li><code>POST /open/v1/cards/generate</code>（cards:write）</li>
             <li><code>POST /open/v1/cards/query</code>（cards:read）</li>
             <li><code>POST /open/v1/cards/extend</code>（cards:write）</li>
@@ -437,7 +437,7 @@ onMounted(load)
 
 <style scoped>
 .code {
-  background: #f6f7fb;
+  background: var(--dv-bg-soft);
   border-radius: 6px;
   padding: 12px;
   font-size: 12px;

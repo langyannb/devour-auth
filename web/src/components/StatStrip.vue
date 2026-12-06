@@ -20,17 +20,17 @@ defineProps<{ items: { k: string; v: string | number; sub?: string }[] }>()
   margin-bottom: 12px;
 }
 .stat {
-  background: #fff;
-  border: 1px solid #e8edeb;
+  background: var(--dv-panel);
+  border: 1px solid var(--dv-line);
   border-radius: 12px;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.k { font-size: 12px; color: #8b93a7; }
-.v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.sub { font-size: 11px; color: #98a2b3; }
+.k { font-size: 12px; color: var(--dv-dim); }
+.v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--dv-text); }
+.sub { font-size: 11px; color: var(--dv-dim); }
 
 @media (max-width: 560px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

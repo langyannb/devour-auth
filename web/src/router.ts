@@ -17,10 +17,13 @@ const isAgent = role === 'agent'
 const isPublic = role === 'public'
 const isAdmin = role === 'admin'
 
+// adminRoutes / agentRoutes 顶层带 meta.dark，子路由合并继承 → 整端走 naive-ui 深色；
+// publicRoutes / unbindRoutes 不加，官网/查卡/自解绑保持浅色。
 const adminRoutes: RouteRecordRaw[] = [
-  { path: '/login', meta: { title: '登录' }, component: () => import('./views/Login.vue') },
+  { path: '/login', meta: { title: '登录', dark: true }, component: () => import('./views/Login.vue') },
   {
     path: '/',
+    meta: { dark: true },
     component: () => import('./views/Layout.vue'),
     children: [
       { path: '', redirect: '/dashboard' },
@@ -53,12 +56,13 @@ const adminRoutes: RouteRecordRaw[] = [
 ]
 
 const agentRoutes: RouteRecordRaw[] = [
-  { path: '/login', meta: { title: '登录' }, component: () => import('./views/agent/Login.vue') },
+  { path: '/login', meta: { title: '登录', dark: true }, component: () => import('./views/agent/Login.vue') },
   // 下级代理专属链接：/xj/<slug>?role=agent
-  { path: '/xj/:code', name: 'agent-invite', component: () => import('./views/agent/Invite.vue') },
-  { path: '/:code', redirect: (to) => `/xj/${to.params.code}` },
+  { path: '/xj/:code', name: 'agent-invite', meta: { dark: true }, component: () => import('./views/agent/Invite.vue') },
+  { path: '/:code', redirect: (to) => `/xj/${to.params.code}`, meta: { dark: true } },
   {
     path: '/',
+    meta: { dark: true },
     component: () => import('./views/agent/Layout.vue'),
     children: [
       { path: '', redirect: '/dashboard' },

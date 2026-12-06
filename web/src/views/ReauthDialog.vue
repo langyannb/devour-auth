@@ -40,7 +40,7 @@ function cancel() {
     title="重新验证身份"
     style="width: min(380px, 92vw)"
   >
-    <p style="margin: 0 0 12px; color: #666; font-size: 13px">
+    <p style="margin: 0 0 12px; color: var(--dv-dim); font-size: 13px">
       {{ reauthState.message.value }}（5 分钟内有效）
     </p>
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>

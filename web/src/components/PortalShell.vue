@@ -30,7 +30,7 @@ function onMenu(key: string) {
 
 <template>
   <n-drawer v-if="isMobile" v-model:show="drawer" placement="left" :width="siderWidth + 16">
-    <n-drawer-content closable body-content-style="padding: 0">
+    <n-drawer-content closable body-content-style="padding: 0" class="drawer-body">
       <div class="brand">
         <span class="mark">D</span>
         <span class="brand-text"><b>Devour Auth</b><i><slot name="port" /></i></span>
@@ -39,8 +39,8 @@ function onMenu(key: string) {
     </n-drawer-content>
   </n-drawer>
 
-  <n-layout v-if="!isMobile" has-sider style="height: 100vh">
-    <n-layout-sider bordered :width="siderWidth" :content-style="{ display: 'flex', flexDirection: 'column', height: '100%' }">
+  <n-layout v-if="!isMobile" has-sider style="height: 100vh" class="shell-outer">
+    <n-layout-sider class="sider" bordered :width="siderWidth" :content-style="{ display: 'flex', flexDirection: 'column', height: '100%' }">
       <div class="brand">
         <span class="mark">D</span>
         <span class="brand-text"><b>Devour Auth</b><i><slot name="port">管理端</slot></i></span>
@@ -63,7 +63,7 @@ function onMenu(key: string) {
           <span class="who">{{ who }}</span>
         </span>
       </n-layout-header>
-      <n-layout-content content-style="padding: 20px 24px 40px">
+      <n-layout-content class="body" content-style="padding: 20px 24px 40px">
         <div class="page-wrap" :style="{ maxWidth: contentMax + 'px' }">
           <slot />
         </div>
@@ -87,12 +87,13 @@ function onMenu(key: string) {
 </template>
 
 <style scoped>
+/* 深色外壳：与 DataV 大屏同一套 --dv-* 色板，管理端与代理端共用。 */
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 16px 18px 14px;
-  border-bottom: 1px solid #eef1f0;
+  border-bottom: 1px solid var(--dv-line);
 }
 .mark {
   width: 30px;
@@ -102,30 +103,43 @@ function onMenu(key: string) {
   place-items: center;
   font-weight: 800;
   font-size: 15px;
-  color: #fff;
-  background: linear-gradient(135deg, #18a058, #0d7a41);
-  box-shadow: 0 6px 14px -8px rgba(24, 160, 88, 0.9);
+  color: #04121c;
+  background: linear-gradient(135deg, #22d3ee, #2563eb);
+  box-shadow: 0 6px 16px -8px rgba(34, 211, 238, 0.9);
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
-.brand-text b { font-size: 14px; letter-spacing: -0.01em; }
-.brand-text i { font-size: 11px; font-style: normal; color: #8b93a7; }
+.brand-text b { font-size: 14px; letter-spacing: -0.01em; color: var(--dv-text); }
+.brand-text i { font-size: 11px; font-style: normal; color: var(--dv-dim); }
 
 .menu-wrap { flex: 1; overflow-y: auto; padding: 10px 0 16px; }
 :deep(.n-menu-item-group-title) {
-  color: #98a2b3;
+  color: var(--dv-dim);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding-top: 10px;
 }
+/* 菜单项：hover 青色微光，选中换成深色高亮 + 青色描边 */
+:deep(.n-menu-item-content::before) { border-radius: 6px; }
+:deep(.n-menu-item-content:hover::before) { background-color: rgba(34, 211, 238, 0.08) !important; }
+:deep(.n-menu-item-content--selected::before) {
+  background-color: rgba(34, 211, 238, 0.14) !important;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow: inset 0 0 14px rgba(34, 211, 238, 0.08);
+}
+:deep(.n-menu-item-content--selected .n-menu-item-content-header) { color: var(--dv-text); font-weight: 600; }
+
+.sider { background: var(--dv-bg-soft) !important; --n-border-color: var(--dv-line); }
+.sider :deep(.n-layout-sider-scroll-container) { background: transparent; }
+.drawer-body { background: var(--dv-bg-soft) !important; }
 
 .sider-foot {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 12px 16px;
-  border-top: 1px solid #eef1f0;
+  border-top: 1px solid var(--dv-line);
 }
 .avatar {
   width: 24px;
@@ -135,10 +149,11 @@ function onMenu(key: string) {
   place-items: center;
   font-size: 11px;
   font-weight: 700;
-  color: #0d7a41;
-  background: #e7f5ed;
+  color: var(--dv-cyan);
+  background: rgba(34, 211, 238, 0.14);
+  border: 1px solid rgba(34, 211, 238, 0.35);
 }
-.who { font-size: 12px; color: #4a5568; }
+.who { font-size: 12px; color: var(--dv-dim); }
 .sider-foot .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .header {
@@ -148,13 +163,16 @@ function onMenu(key: string) {
   justify-content: space-between;
   gap: 16px;
   padding: 0 24px;
+  background: var(--dv-bg-soft) !important;
+  border-bottom: 1px solid var(--dv-line);
 }
-.page-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.page-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--dv-text); }
 .header-right { display: flex; align-items: center; gap: 14px; }
 
-.shell { background: #f6f8f7; }
+.shell { background: var(--dv-bg) !important; }
+.body { background: transparent !important; }
 
-.m-shell { min-height: 100vh; display: flex; flex-direction: column; background: #f6f8f7; }
+.m-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--dv-bg); }
 .m-header {
   position: sticky;
   top: 0;
@@ -164,8 +182,8 @@ function onMenu(key: string) {
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  background: #fff;
-  border-bottom: 1px solid #eef1f0;
+  background: var(--dv-bg-soft);
+  border-bottom: 1px solid var(--dv-line);
 }
 .burger {
   border: none;
@@ -174,7 +192,7 @@ function onMenu(key: string) {
   line-height: 1;
   padding: 4px;
   cursor: pointer;
-  color: #12151c;
+  color: var(--dv-text);
 }
 .m-main { flex: 1; padding: 12px; overflow-x: auto; }
 </style>

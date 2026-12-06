@@ -87,7 +87,7 @@ onMounted(load)
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
     <n-space align="center" style="margin-bottom: 12px" :wrap="true">
       <n-button size="small" :loading="verifying" @click="verifyChain">校验链</n-button>
-      <span v-if="verifyMsg" style="font-size: 13px; color: #4a5568">{{ verifyMsg }}</span>
+      <span v-if="verifyMsg" style="font-size: 13px; color: var(--dv-dim)">{{ verifyMsg }}</span>
     </n-space>
     <n-data-table :columns="columns" :data="rows" :loading="loading" :bordered="false" size="small" :scroll-x="700" />
     <n-space justify="end" align="center" style="margin-top: 16px">

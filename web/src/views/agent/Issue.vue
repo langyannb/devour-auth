@@ -140,14 +140,14 @@ onMounted(load)
 
         <n-form-item label="单码卡密">
           <n-input-number v-model:value="form.multiplier" :min="1" :max="10000" style="width: 140px" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">
             {{ form.multiplier }} 份 {{ selected?.name ?? '' }}
           </span>
         </n-form-item>
 
         <n-form-item label="自定义卡密">
           <n-switch v-model:value="customKami" :disabled="!perms.CustomKami" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">
             {{ perms.CustomKami ? '开启后每行一个' : '管理员未开放' }}
           </span>
         </n-form-item>
@@ -176,7 +176,7 @@ onMounted(load)
 
         <n-form-item label="应付">
           <n-tag type="info">{{ formatYuan(total) }} 元</n-tag>
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">按模板单价 × 份数 × 数量</span>
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">按模板单价 × 份数 × 数量</span>
         </n-form-item>
 
         <n-button type="primary" :loading="busy" @click="issue">生成</n-button>
@@ -200,7 +200,9 @@ onMounted(load)
 .kami-box {
   max-height: 320px;
   overflow: auto;
-  background: #fafafa;
+  background: var(--dv-bg-soft);
+  border: 1px solid var(--dv-line);
+  color: var(--dv-text);
   padding: 12px;
   border-radius: 4px;
   font-family: ui-monospace, monospace;
