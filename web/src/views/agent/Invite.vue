@@ -59,23 +59,23 @@ onMounted(load)
 </script>
 
 <template>
-  <div style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f5f6f8; padding: 20px">
-    <n-card style="width: 420px; max-width: 100%" title="下级代理开通">
+  <div class="invite-wrap">
+    <n-card class="invite-card" title="下级代理开通">
       <n-spin :show="loading">
         <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
 
         <template v-if="info">
-          <p style="margin-top: 0; color: #333">
+          <p style="margin-top: 0">
             你好，<b>{{ info.name }}</b>（L{{ info.level }}）
           </p>
 
           <template v-if="info.activated">
-            <p style="color: #666; font-size: 13px">这个链接已经设置过密码了，请直接登录。</p>
+            <p style="color: var(--dv-dim); font-size: 13px">这个链接已经设置过密码了，请直接登录。</p>
             <n-button type="primary" block @click="router.push('/login')">去登录</n-button>
           </template>
 
           <template v-else>
-            <p style="color: #666; font-size: 13px">设置登录密码后就能进入代理端；忘记密码找你的上级重置。</p>
+            <p style="color: var(--dv-dim); font-size: 13px">设置登录密码后就能进入代理端；忘记密码找你的上级重置。</p>
             <n-form-item label="登录密码（至少 12 位）">
               <n-input v-model:value="password" type="password" show-password-on="click" />
             </n-form-item>
@@ -89,3 +89,22 @@ onMounted(load)
     </n-card>
   </div>
 </template>
+
+<style scoped>
+.invite-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(34, 211, 238, 0.12), transparent 70%),
+    radial-gradient(120% 90% at 50% 0%, #0f2430 0%, #0a121a 55%, #07090d 100%);
+}
+.invite-card {
+  width: 420px;
+  max-width: 100%;
+  border: 1px solid var(--dv-line);
+  box-shadow: 0 0 48px -14px rgba(34, 211, 238, 0.45);
+}
+</style>

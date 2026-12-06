@@ -82,7 +82,7 @@ onMounted(load)
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
     <n-alert v-if="notice" type="success" style="margin-bottom: 12px">{{ notice }}</n-alert>
 
-    <div v-if="plans.length === 0" style="color: #888; font-size: 13px">还没有价格模板</div>
+    <div v-if="plans.length === 0" style="color: var(--dv-dim); font-size: 13px">还没有价格模板</div>
 
     <n-card v-for="p in plans" :key="p.id" size="small" style="margin-bottom: 12px">
       <template #header>
@@ -92,14 +92,14 @@ onMounted(load)
       <template #header-extra>
         <n-button size="small" @click="openEdit(p)">编辑</n-button>
       </template>
-      <div style="font-size: 13px; color: #4a5568">{{ preview(p) }}</div>
+      <div style="font-size: 13px; color: var(--dv-dim)">{{ preview(p) }}</div>
     </n-card>
 
     <n-modal v-model:show="show" preset="card" :title="editing.id ? '编辑模板' : '新建模板'" style="width: min(460px, 94vw)">
       <n-form-item label="模板名">
         <n-input v-model:value="editing.name" placeholder="基础代理价" />
       </n-form-item>
-      <p style="font-size: 12px; color: #8b93a7; margin: 0 0 8px">
+      <p style="font-size: 12px; color: var(--dv-dim); margin: 0 0 8px">
         填 0 表示模板里不提供这个类型（代理看不到、也发不了）。
       </p>
       <div v-for="k in kinds" :key="k.key" class="row">

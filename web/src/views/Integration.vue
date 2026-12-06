@@ -168,17 +168,17 @@ onMounted(load)
 <style scoped>
 .page { max-width: 720px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.label { font-size: 12px; color: #8b93a7; margin-bottom: 4px; }
+.label { font-size: 12px; color: var(--dv-dim); margin-bottom: 4px; }
 .big { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-.code { font-family: ui-monospace, monospace; font-size: 14px; color: #148c4f; margin-left: 6px; }
-.hint { margin: 8px 0 0; font-size: 12px; color: #8b93a7; line-height: 1.7; }
+.code { font-family: ui-monospace, monospace; font-size: 14px; color: var(--dv-green); margin-left: 6px; }
+.hint { margin: 8px 0 0; font-size: 12px; color: var(--dv-dim); line-height: 1.7; }
 .card-title { font-size: 14px; font-weight: 600; }
-.key { padding: 12px 0; border-bottom: 1px solid #f1f4f3; }
+.key { padding: 12px 0; border-bottom: 1px solid var(--dv-line); }
 .key:last-child { border-bottom: none; }
 .key-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.time { margin-left: auto; font-size: 12px; color: #98a2b3; }
+.time { margin-left: auto; font-size: 12px; color: var(--dv-dim); }
 .line { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
-.k { width: 72px; color: #8b93a7; font-size: 12px; flex: 0 0 auto; }
+.k { width: 72px; color: var(--dv-dim); font-size: 12px; flex: 0 0 auto; }
 code { font-family: ui-monospace, monospace; word-break: break-all; }
-.scopes { font-size: 12px; color: #475467; }
+.scopes { font-size: 12px; color: var(--dv-dim); }
 </style>

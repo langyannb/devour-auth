@@ -8,7 +8,10 @@ interface Item {
   color?: string
 }
 
-const props = defineProps<{ items: Item[]; unit?: string }>()
+const props = withDefaults(defineProps<{ items: Item[]; unit?: string; theme?: 'light' | 'dark' }>(), {
+  theme: 'light',
+})
+const isDark = computed(() => props.theme === 'dark')
 
 const max = computed(() => Math.max(1, ...props.items.map((i) => i.value)))
 
@@ -18,7 +21,7 @@ function pct(v: number) {
 </script>
 
 <template>
-  <div class="bars">
+  <div class="bars" :class="{ dark: isDark }">
     <div v-if="items.length === 0" class="empty">暂无数据</div>
     <div v-for="(i, idx) in items" :key="idx" class="row">
       <div class="head">
@@ -42,4 +45,12 @@ function pct(v: number) {
 .val small { font-weight: 400; color: #98a2b3; }
 .track { height: 8px; border-radius: 99px; background: #eef1f0; overflow: hidden; }
 .fill { height: 100%; border-radius: 99px; transition: width 0.45s ease; }
+
+.bars.dark .label { color: #9fc0e2; }
+.bars.dark .val { color: #e6f2ff; }
+.bars.dark .val em { color: #6f90b5; }
+.bars.dark .val small { color: #5f82a8; }
+.bars.dark .track { background: #12233c; }
+.bars.dark .fill { box-shadow: 0 0 10px -3px var(--dv-cyan, #22d3ee); }
+.bars.dark .empty { color: #5f82a8; }
 </style>

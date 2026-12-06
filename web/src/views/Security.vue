@@ -119,29 +119,29 @@ onMounted(load)
   align-items: center;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid rgba(18, 21, 28, 0.05);
+  border-bottom: 1px solid var(--dv-line);
   font-size: 14px;
 }
 .row:last-child {
   border-bottom: none;
 }
 .label {
-  color: #6b7280;
+  color: var(--dv-dim);
 }
 .v {
-  color: #4a5568;
+  color: var(--dv-dim);
   margin-left: 10px;
   font-size: 13px;
 }
 .err {
-  color: #dc2626;
+  color: var(--dv-red);
   font-size: 12px;
   padding: 4px 0 10px;
 }
 .tips {
   margin: 0;
   padding-left: 18px;
-  color: #5b6478;
+  color: var(--dv-dim);
   font-size: 13px;
   line-height: 1.9;
 }

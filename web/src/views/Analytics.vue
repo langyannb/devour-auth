@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { NAlert, NButton, NCard, NRadioButton, NRadioGroup } from 'naive-ui'
 import BarList from '../components/charts/BarList.vue'
-import StatStrip from '../components/StatStrip.vue'
 import DonutChart from '../components/charts/DonutChart.vue'
 import ProvinceMap from '../components/charts/ProvinceMap.vue'
 import TrendChart from '../components/charts/TrendChart.vue'
+import DvScreen from '../components/dv/DvScreen.vue'
+import DvPanel from '../components/dv/DvPanel.vue'
+import DvStat from '../components/dv/DvStat.vue'
 import { api } from '../api'
 import { formatTs, formatYuan, kindLabels, statusLabels } from '../utils'
 
@@ -33,13 +34,13 @@ interface Analytics {
   server_time: number
 }
 
-const palette = ['#18a058', '#06b6d4', '#6366f1', '#f59e0b', '#ef4444', '#94a3b8']
+const palette = ['#22d3ee', '#8b5cf6', '#3b82f6', '#fbbf24', '#f87171', '#64748b']
 const statusColor: Record<string, string> = {
-  unused: '#94a3b8',
-  active: '#18a058',
-  expired: '#f59e0b',
-  exhausted: '#f97316',
-  banned: '#ef4444',
+  unused: '#7f9dc0',
+  active: '#34d399',
+  expired: '#fbbf24',
+  exhausted: '#fb923c',
+  banned: '#f87171',
   recycled: '#64748b',
 }
 
@@ -60,6 +61,11 @@ async function load() {
   }
 }
 
+function pick(n: number) {
+  days.value = n
+  load()
+}
+
 // 补齐没有汇总数据的日期，图才连续
 const series = computed(() => {
   const byDay = new Map((data.value?.trend ?? []).map((t) => [t.day, t]))
@@ -75,11 +81,11 @@ const series = computed(() => {
 
 const labels = computed(() => series.value.map((t) => t.day.slice(5)))
 const traffic = computed(() => [
-  { name: '登录', color: '#18a058', values: series.value.map((t) => t.logins) },
-  { name: '激活', color: '#6366f1', values: series.value.map((t) => t.activations) },
+  { name: '登录', color: '#22d3ee', values: series.value.map((t) => t.logins) },
+  { name: '激活', color: '#8b5cf6', values: series.value.map((t) => t.activations) },
 ])
 const money = computed(() => [
-  { name: '出卡金额', color: '#06b6d4', values: series.value.map((t) => Math.round(t.issued_cents / 100)) },
+  { name: '出卡金额', color: '#34d399', values: series.value.map((t) => Math.round(t.issued_cents / 100)) },
 ])
 
 const periodMoney = computed(() => {
@@ -101,11 +107,11 @@ const statusItems = computed(() =>
   Object.entries(data.value?.cards_by_status ?? {})
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([st, n]) => ({ label: statusLabels[st] ?? st, value: n, color: statusColor[st] ?? '#94a3b8' })),
+    .map(([st, n]) => ({ label: statusLabels[st] ?? st, value: n, color: statusColor[st] ?? '#7f9dc0' })),
 )
 
 const agentItems = computed(() =>
-  (data.value?.top_agents ?? []).map((a) => ({ label: a.name, value: a.count, color: '#6366f1' })),
+  (data.value?.top_agents ?? []).map((a) => ({ label: a.name, value: a.count, color: '#8b5cf6' })),
 )
 
 const geoItems = computed(() =>
@@ -114,7 +120,7 @@ const geoItems = computed(() =>
 const geoTop = computed(() =>
   geoItems.value
     .slice(0, 10)
-    .map((g) => ({ label: g.province, value: g.logins, hint: `${g.ips} 个 IP`, color: '#06b6d4' })),
+    .map((g) => ({ label: g.province, value: g.logins, hint: `${g.ips} 个 IP`, color: '#22d3ee' })),
 )
 
 const stats = computed(() => [
@@ -140,79 +146,77 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <n-alert v-if="err" type="error" closable style="margin-bottom: 12px" @close="err = ''">{{ err }}</n-alert>
+  <div class="dv-page">
+    <DvScreen>
+      <header class="dv-head">
+        <div class="dv-title">
+          <i class="dv-mark" aria-hidden="true" />
+          <div>
+            <h1>数据分析</h1>
+            <span class="en">ANALYTICS</span>
+          </div>
+        </div>
+        <div class="dv-meta">
+          <span class="dv-stamp">{{ data ? `数据时间 ${formatTs(data.server_time)}` : '加载中…' }}</span>
+          <div class="dv-seg" role="group" aria-label="时间范围">
+            <button :class="{ on: days === 7 }" @click="pick(7)">7 天</button>
+            <button :class="{ on: days === 30 }" @click="pick(30)">30 天</button>
+            <button :class="{ on: days === 90 }" @click="pick(90)">90 天</button>
+          </div>
+          <button class="dv-btn" :disabled="loading" @click="load">
+            {{ loading ? '刷新中…' : '刷新' }}
+          </button>
+        </div>
+      </header>
 
-    <div class="toolbar">
-      <span class="hint">{{ data ? `数据时间 ${formatTs(data.server_time)}` : '加载中…' }}</span>
-      <span class="spacer"></span>
-      <n-radio-group v-model:value="days" size="small" @update:value="load">
-        <n-radio-button :value="7">7 天</n-radio-button>
-        <n-radio-button :value="30">30 天</n-radio-button>
-        <n-radio-button :value="90">90 天</n-radio-button>
-      </n-radio-group>
-      <n-button size="small" :loading="loading" @click="load">刷新</n-button>
-    </div>
+      <div v-if="err" class="dv-alert" role="alert">
+        <span class="text">{{ err }}</span>
+        <button class="x" aria-label="关闭" @click="err = ''">×</button>
+      </div>
 
-    <StatStrip :items="stats" />
+      <div class="dv-kpis">
+        <DvStat v-for="s in stats" :key="s.k" :label="s.k" :value="s.v" :sub="s.sub" />
+      </div>
 
-    <div class="grid">
-      <n-card size="small" class="span-8">
-        <template #header><span class="card-title">登录与激活趋势</span></template>
-        <div v-if="!hasTraffic" class="empty">这段时间还没有登录/激活记录。</div>
-        <TrendChart v-else :labels="labels" :series="traffic" :height="220" />
-      </n-card>
+      <div class="dv-grid12">
+        <DvPanel class="dv-span-7" title="登录与激活趋势" :sub="`近 ${days} 天`" :height="350">
+          <div v-if="!hasTraffic" class="dv-empty">这段时间还没有登录/激活记录。</div>
+          <TrendChart v-else :labels="labels" :series="traffic" :height="260" theme="dark" />
+        </DvPanel>
 
-      <n-card size="small" class="span-4">
-        <template #header><span class="card-title">卡类型分布</span></template>
-        <DonutChart v-if="kindItems.length" :items="kindItems" />
-        <div v-else class="empty">还没有卡密。</div>
-      </n-card>
+        <DvPanel class="dv-span-5" title="卡类型分布" sub="已发卡密" :height="350">
+          <DonutChart v-if="kindItems.length" :items="kindItems" theme="dark" />
+          <div v-else class="dv-empty">还没有卡密。</div>
+        </DvPanel>
 
-      <n-card size="small" class="span-8">
-        <template #header><span class="card-title">登录来源省份</span></template>
-        <div v-if="geoItems.length === 0" class="empty">这段时间还没有带 IP 的登录记录。</div>
-        <ProvinceMap v-else :items="data?.geo ?? []" />
-      </n-card>
+        <DvPanel class="dv-span-7" title="登录来源省份" :sub="`近 ${days} 天`" :height="340">
+          <ProvinceMap v-if="geoItems.length" :items="data?.geo ?? []" theme="dark" />
+          <div v-else class="dv-empty">这段时间还没有带 IP 的登录记录。</div>
+        </DvPanel>
 
-      <n-card size="small" class="span-4">
-        <template #header><span class="card-title">省份排行</span></template>
-        <BarList :items="geoTop" unit=" 次" />
-      </n-card>
+        <DvPanel class="dv-span-5" title="省份排行" sub="TOP 10" :height="340">
+          <div class="dv-fill">
+            <BarList :items="geoTop" unit=" 次" theme="dark" />
+          </div>
+        </DvPanel>
 
-      <n-card size="small" class="span-6">
-        <template #header><span class="card-title">代理出卡金额（元）</span></template>
-        <div v-if="!hasMoney" class="empty">这段时间还没有出卡。</div>
-        <TrendChart v-else :labels="labels" :series="money" :height="180" />
-      </n-card>
+        <DvPanel class="dv-span-6" title="代理出卡金额（元）" :sub="`近 ${days} 天`" :height="320">
+          <div v-if="!hasMoney" class="dv-empty">这段时间还没有出卡。</div>
+          <TrendChart v-else :labels="labels" :series="money" :height="230" theme="dark" />
+        </DvPanel>
 
-      <n-card size="small" class="span-3">
-        <template #header><span class="card-title">卡密状态</span></template>
-        <BarList :items="statusItems" unit=" 张" />
-      </n-card>
+        <DvPanel class="dv-span-3" title="卡密状态" sub="当前" :height="320">
+          <div class="dv-fill">
+            <BarList :items="statusItems" unit=" 张" theme="dark" />
+          </div>
+        </DvPanel>
 
-      <n-card size="small" class="span-3">
-        <template #header><span class="card-title">代理出卡排行</span></template>
-        <BarList :items="agentItems" unit=" 张" />
-      </n-card>
-    </div>
+        <DvPanel class="dv-span-3" title="代理出卡排行" sub="TOP" :height="320">
+          <div class="dv-fill">
+            <BarList :items="agentItems" unit=" 张" theme="dark" />
+          </div>
+        </DvPanel>
+      </div>
+    </DvScreen>
   </div>
 </template>
-
-<style scoped>
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.spacer { flex: 1; }
-.hint { font-size: 12px; color: #98a2b3; }
-
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
-.span-8 { grid-column: span 8; }
-.span-6 { grid-column: span 6; }
-.span-4 { grid-column: span 4; }
-.span-3 { grid-column: span 3; }
-.card-title { font-size: 14px; font-weight: 600; }
-.empty { color: #98a2b3; font-size: 13px; padding: 24px 0; }
-
-@media (max-width: 1000px) {
-  .span-8, .span-6, .span-4, .span-3 { grid-column: span 12; }
-}
-</style>

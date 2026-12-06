@@ -148,7 +148,7 @@ async function copyAll() {
     <n-form :label-placement="isMobile ? 'top' : 'left'" label-width="110">
       <n-form-item label="自定义卡密">
         <n-switch v-model:value="custom" />
-        <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">
+        <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">
           关闭则按下面的设置批量生成
         </span>
       </n-form-item>
@@ -199,19 +199,19 @@ async function copyAll() {
 
         <n-form-item label="单码卡密">
           <n-input-number v-model:value="form.multiplier" :min="1" :max="10000" style="width: 140px" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">
             {{ multiplierHint }}
           </span>
         </n-form-item>
 
         <n-form-item label="卡密数量">
           <n-input-number v-model:value="form.qty" :min="1" :max="500" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">生成几张卡</span>
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">生成几张卡</span>
         </n-form-item>
 
         <n-form-item label="卡密长度">
           <n-input-number v-model:value="form.length" :min="4" :max="128" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">随机部分，默认 32</span>
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">随机部分，默认 32</span>
         </n-form-item>
 
         <n-form-item label="卡密前缀">
@@ -246,7 +246,7 @@ async function copyAll() {
 <style scoped>
 .csv-btn {
   font-size: 13px;
-  color: #4f46e5;
+  color: var(--dv-cyan);
   cursor: pointer;
 }
 .csv-btn input {
@@ -255,7 +255,7 @@ async function copyAll() {
 .kami-box {
   max-height: 320px;
   overflow: auto;
-  background: #fafafa;
+  background: var(--dv-bg-soft);
   padding: 12px;
   border-radius: 4px;
   font-family: ui-monospace, monospace;

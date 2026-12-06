@@ -113,7 +113,7 @@ onMounted(load)
     <n-alert v-if="secrets" type="warning" style="margin-bottom: 12px">
       <div style="font-size: 13px">账号 <b>{{ secrets.username }}</b> 的凭据（只显示这一次）：</div>
       <div style="font-family: monospace; margin: 6px 0">密码：{{ secrets.password }}</div>
-      <div style="font-size: 12px; color: #888">恢复码（TOTP 丢失时登录用，每个只能用一次）：</div>
+      <div style="font-size: 12px; color: var(--dv-dim)">恢复码（TOTP 丢失时登录用，每个只能用一次）：</div>
       <div style="font-family: monospace; display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 16px; margin-top: 4px">
         <span v-for="c in secrets.codes" :key="c">{{ c }}</span>
       </div>
@@ -150,7 +150,7 @@ onMounted(load)
             placeholder="1.2.3.4, 10.0.0.0/8"
           />
         </n-form-item>
-        <div style="font-size: 12px; color: #888; margin-bottom: 12px">
+        <div style="font-size: 12px; color: var(--dv-dim); margin-bottom: 12px">
           支持单个 IP 或 CIDR，用逗号或空格分隔；留空表示不限。
           开启后只有名单内的地址能登录管理端，且不会因同网段而被放行。
         </div>

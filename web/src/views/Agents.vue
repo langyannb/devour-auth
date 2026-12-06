@@ -179,7 +179,7 @@ onMounted(load)
         </n-form-item>
         <n-form-item label="初始额度（元）">
           <n-input-number v-model:value="createForm.quotaYuan" :min="-1" />
-          <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">0 = 不能出卡，-1 = 不限</span>
+          <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">0 = 不能出卡，-1 = 不限</span>
         </n-form-item>
         <n-form-item label="上级代理（不选则是一级）">
           <n-select v-model:value="createForm.parentId" :options="parentOptions" clearable placeholder="一级代理" />
@@ -197,7 +197,7 @@ onMounted(load)
         <n-form-item label="备注（可选）">
           <n-input v-model:value="quotaNote" placeholder="例如：微信转账 500" />
         </n-form-item>
-        <div style="font-size: 12px; color: #8b93a7; margin-bottom: 12px">
+        <div style="font-size: 12px; color: var(--dv-dim); margin-bottom: 12px">
           当前 {{ quotaDlg ? (quotaDlg.agent.quota_cents < 0 ? '不限' : formatYuan(quotaDlg.agent.quota_cents) + ' 元') : '' }}
           → 操作后 {{ quotaDlg ? (quotaDlg.agent.quota_cents < 0 ? '不限' : formatYuan(Math.max(0, quotaDlg.agent.quota_cents + quotaDelta)) + ' 元') : '' }}
         </div>

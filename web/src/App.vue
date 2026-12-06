@@ -1,10 +1,48 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { NConfigProvider, dateZhCN, zhCN } from 'naive-ui'
+import { computed, onMounted, ref, watchEffect } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { NConfigProvider, darkTheme, dateZhCN, zhCN } from 'naive-ui'
 
 const router = useRouter()
+const route = useRoute()
 const ready = ref(false)
+
+// 管理端/代理端路由带 meta.dark，整框架切 naive-ui 深色；官网/查卡/解绑保持浅色。
+const dark = computed(() => route.meta.dark === true)
+// 滚动条、原生控件跟着深色走；teleport 到 body 的弹窗也拿得到 --dv-*。
+watchEffect(() => document.documentElement.classList.toggle('dark', dark.value))
+
+// naive-ui 默认深色偏黑灰，这里把公用色换成 DataV 深蓝，表格/卡片/弹窗才和大屏连成一体。
+// 只给取值，不写组件样式；未列出的键继续用 darkTheme 默认值。
+const dvTheme = {
+  common: {
+    bodyColor: '#0a1020',
+    cardColor: 'rgba(10, 22, 40, 0.82)',
+    modalColor: '#0d1a2e',
+    popoverColor: '#0d1a2e',
+    tableColor: 'transparent',
+    tableHeaderColor: '#0d1a2e',
+    borderColor: '#1b3352',
+    dividerColor: '#1b3352',
+    textColorBase: '#e6f2ff',
+    textColor1: '#e6f2ff',
+    textColor2: '#c9dcf2',
+    textColor3: '#7f9dc0',
+    primaryColor: '#3b82f6',
+    primaryColorHover: '#5b9bf8',
+    primaryColorPressed: '#2f6fd6',
+    primaryColorSuppl: '#3b82f6',
+    infoColor: '#3b82f6',
+    errorColor: '#f87171',
+    warningColor: '#fbbf24',
+  },
+  DataTable: {
+    thColor: '#0d1a2e',
+    tdColor: 'transparent',
+    tdColorHover: 'rgba(34, 211, 238, 0.06)',
+    borderColor: '#1b3352',
+  },
+}
 
 // 路由守卫里要校验登录态，首次进入可能等一个 API。
 // 这段时间显示品牌骨架，避免白屏和干巴巴的「加载中」。
@@ -26,7 +64,7 @@ onMounted(async () => {
     <div class="boot-bar"><i></i></div>
     <p class="boot-tip">正在校验会话…</p>
   </div>
-  <n-config-provider v-else :locale="zhCN" :date-locale="dateZhCN">
+  <n-config-provider v-else :theme="dark ? darkTheme : null" :theme-overrides="dark ? dvTheme : null" :locale="zhCN" :date-locale="dateZhCN">
     <router-view />
   </n-config-provider>
 </template>
@@ -39,6 +77,28 @@ body,
   height: 100%;
   font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
+
+/* 管理端/代理端框架的深色色板：与 components/dv/theme.css 的 .dv-screen 同值，
+   给非大屏页（侧栏、顶栏、表格、表单）共用。公开页不引用 --dv-*，不受影响。 */
+:root {
+  --dv-bg: #0a1020;
+  --dv-bg-soft: #0d1a2e;
+  --dv-panel: rgba(10, 22, 40, 0.66);
+  --dv-line: #1b3352;
+  --dv-line-bright: #2f6a9e;
+  --dv-cyan: #22d3ee;
+  --dv-blue: #3b82f6;
+  --dv-violet: #8b5cf6;
+  --dv-green: #34d399;
+  --dv-amber: #fbbf24;
+  --dv-red: #f87171;
+  --dv-text: #e6f2ff;
+  --dv-dim: #7f9dc0;
+  --dv-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+}
+
+html.dark { color-scheme: dark; }
+html.dark body { background: var(--dv-bg); color: var(--dv-text); }
 
 .boot {
   height: 100vh;

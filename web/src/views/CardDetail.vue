@@ -270,7 +270,7 @@ onMounted(load)
 
     <n-modal v-model:show="showLimit" preset="card" title="修改设备上限" style="width: min(360px, 94vw)">
       <n-space vertical>
-        <span style="font-size: 13px; color: #666">当前 {{ card?.device_limit }} 台，改完立即对所有登录生效。</span>
+        <span style="font-size: 13px; color: var(--dv-dim)">当前 {{ card?.device_limit }} 台，改完立即对所有登录生效。</span>
         <n-input-number v-model:value="limitVal" :min="1" :max="100" />
         <n-button type="primary" :loading="busy" block @click="saveLimit">保存</n-button>
       </n-space>

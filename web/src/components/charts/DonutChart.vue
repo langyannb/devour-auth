@@ -7,7 +7,8 @@ interface Item {
   color: string
 }
 
-const props = defineProps<{ items: Item[] }>()
+const props = withDefaults(defineProps<{ items: Item[]; theme?: 'light' | 'dark' }>(), { theme: 'light' })
+const isDark = computed(() => props.theme === 'dark')
 
 const R = 42
 const C = 2 * Math.PI * R
@@ -25,9 +26,9 @@ const segments = computed(() => {
 </script>
 
 <template>
-  <div class="donut">
+  <div class="donut" :class="{ dark: isDark }">
     <svg viewBox="0 0 120 120" class="ring">
-      <circle cx="60" cy="60" :r="R" fill="none" stroke="#eef1f0" stroke-width="14" />
+      <circle cx="60" cy="60" :r="R" fill="none" :stroke="isDark ? '#14243c' : '#eef1f0'" stroke-width="14" />
       <circle
         v-for="(s, i) in segments"
         :key="i"
@@ -41,6 +42,7 @@ const segments = computed(() => {
         :stroke-dashoffset="-s.offset"
         transform="rotate(-90 60 60)"
         class="seg"
+        :style="isDark ? { filter: `drop-shadow(0 0 4px ${s.color})` } : undefined"
       >
         <title>{{ s.label }}：{{ s.value }}（{{ s.pct }}%）</title>
       </circle>
@@ -55,6 +57,17 @@ const segments = computed(() => {
         <span class="pct">{{ s.pct }}%</span>
       </li>
     </ul>
+    <div v-if="isDark" class="bars" :class="{ 'cols-2': segments.length > 3 }">
+      <div v-for="(s, i) in segments" :key="i" class="bar-row">
+        <i class="bar-dot" :style="{ background: s.color, boxShadow: `0 0 6px ${s.color}` }" />
+        <span class="bar-label">{{ s.label }}</span>
+        <span class="bar-track">
+          <i :style="{ width: s.pct + '%', background: s.color, boxShadow: `0 0 8px -1px ${s.color}` }" />
+        </span>
+        <span class="bar-num">{{ s.value }}</span>
+        <span class="bar-pct">{{ s.pct }}%</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -70,4 +83,80 @@ const segments = computed(() => {
 .legend .label { color: #475467; }
 .legend .val { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .legend .pct { color: #98a2b3; font-size: 12px; width: 38px; text-align: right; }
+
+.donut.dark {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+}
+.donut.dark .ring { width: 150px; height: 150px; }
+.donut.dark .legend { display: none; }
+.donut.dark .bars {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: center;
+  gap: 4px 16px;
+}
+.donut.dark .bars.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.donut.dark .bar-row {
+  display: grid;
+  grid-template-columns: 8px 52px minmax(0, 1fr) 36px 36px;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 11px;
+}
+.donut.dark .bar-dot { width: 7px; height: 7px; border-radius: 50%; }
+.donut.dark .bar-label {
+  color: #9fc0e2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.donut.dark .bar-track {
+  height: 5px;
+  border-radius: 99px;
+  background: #14243c;
+  overflow: hidden;
+}
+.donut.dark .bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.45s ease;
+}
+.donut.dark .bar-num {
+  color: #e6f2ff;
+  font-family: var(--dv-mono, ui-monospace, monospace);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.donut.dark .bar-pct {
+  color: #5f82a8;
+  font-family: var(--dv-mono, ui-monospace, monospace);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.donut.dark .total { fill: #e6f2ff; }
+.donut.dark .cap { fill: #5f82a8; }
+
+@media (max-width: 640px) {
+  .donut.dark .ring { width: 110px; height: 110px; }
+  .donut.dark .bars,
+  .donut.dark .bars.cols-2 { grid-template-columns: 1fr; gap: 2px; }
+  .donut.dark .bar-row {
+    grid-template-columns: 5px 44px minmax(0, 1fr) 26px 30px;
+    gap: 4px;
+    height: 18px;
+    font-size: 10px;
+  }
+}
 </style>

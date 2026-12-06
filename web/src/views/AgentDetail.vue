@@ -189,7 +189,7 @@ onMounted(load)
           {{ s.name }}（{{ s.status === 'active' ? '正常' : '冻结' }}）
         </n-button>
       </n-space>
-      <span v-else style="font-size: 13px; color: #8b93a7">暂无下级</span>
+      <span v-else style="font-size: 13px; color: var(--dv-dim)">暂无下级</span>
     </n-card>
 
     <n-card size="small" title="价格模板与权限">
@@ -206,8 +206,8 @@ onMounted(load)
         />
       </n-form-item>
 
-      <div v-if="currentPlan" style="margin: 4px 0 16px; font-size: 13px; color: #4a5568">
-        <span style="color: #8b93a7">该模板提供：</span>
+      <div v-if="currentPlan" style="margin: 4px 0 16px; font-size: 13px; color: var(--dv-dim)">
+        <span style="color: var(--dv-dim)">该模板提供：</span>
         <span v-for="(price, kind) in currentPlan.items" :key="kind" style="margin-right: 12px">
           {{ kindLabel[kind] ?? kind }} {{ formatYuan(price) }} 元
         </span>
@@ -215,12 +215,12 @@ onMounted(load)
 
       <n-form-item label="允许代理设置设备数量">
         <n-switch v-model:value="perms.setDeviceLimit" />
-        <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">关闭则固定 1 台</span>
+        <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">关闭则固定 1 台</span>
       </n-form-item>
 
       <n-form-item label="允许自定义卡密">
         <n-switch v-model:value="perms.customKami" />
-        <span style="margin-left: 10px; font-size: 12px; color: #8b93a7">关闭则只能随机生成</span>
+        <span style="margin-left: 10px; font-size: 12px; color: var(--dv-dim)">关闭则只能随机生成</span>
       </n-form-item>
 
       <n-form-item label="单批最多张数">
