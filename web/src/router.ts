@@ -31,6 +31,7 @@ const adminRoutes: RouteRecordRaw[] = [
       { path: 'analytics', meta: { title: '数据' }, component: () => import('./views/Analytics.vue') },
       { path: 'cards', meta: { title: '卡密' }, component: () => import('./views/Cards.vue') },
       { path: 'cards/:id', component: () => import('./views/CardDetail.vue') },
+      { path: 'users', meta: { title: '账号管理' }, component: () => import('./views/Users.vue') },
       { path: 'devices', meta: { title: '设备' }, component: () => import('./views/Devices.vue') },
       { path: 'sessions', meta: { title: '在线会话' }, component: () => import('./views/Sessions.vue') },
       { path: 'issue', meta: { title: '发卡' }, component: () => import('./views/Issue.vue') },

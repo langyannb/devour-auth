@@ -27,6 +27,7 @@ const fullMenu = computed<MenuOption[]>(() => [
     children: [
       { label: '卡密', key: '/cards' },
       { label: '发卡', key: '/issue' },
+      { label: '账号管理', key: '/users' },
       { label: '设备', key: '/devices' },
       { label: '在线', key: '/sessions' },
       { label: '黑名单', key: '/blacklist' },
