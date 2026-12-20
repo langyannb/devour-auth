@@ -309,6 +309,25 @@ CREATE TABLE trial_claims (
   PRIMARY KEY (app_id, fingerprint)
 );
 
+-- 客户端日志上报（/v1/logs）：玩家资料每设备一行；日志按会话分块、seq 幂等覆盖
+CREATE TABLE client_profiles (
+  device_id   INTEGER PRIMARY KEY REFERENCES devices(id),
+  card_id     INTEGER NOT NULL REFERENCES cards(id),
+  game_name   TEXT NOT NULL DEFAULT '',   -- 球球用户名
+  game_id     TEXT NOT NULL DEFAULT '',   -- 球球号
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE client_log_chunks (
+  device_id   INTEGER NOT NULL REFERENCES devices(id),
+  session     TEXT NOT NULL,              -- 客户端每次进程启动生成的随机 id
+  seq         INTEGER NOT NULL,           -- 块号；同 (device,session,seq) 覆盖
+  card_id     INTEGER NOT NULL REFERENCES cards(id),
+  content     TEXT NOT NULL,
+  uploaded_at INTEGER NOT NULL,
+  PRIMARY KEY (device_id, session, seq)
+);
+
 -- 黑名单
 CREATE TABLE blacklist (
   id         INTEGER PRIMARY KEY,
@@ -645,6 +664,7 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 | 卡密 | `/cards`、`/cards/:id`、`/cards/batches`、`/cards/types`、`/cards/types/:id`、`/cards/issue` |
 | 权限 | `/entitlements` |
 | 设备 | `/devices`、`/devices/:id`、`/blacklist` |
+| 账号管理 | `/users`（玩家球球用户名/球球号、卡密、设备码、上报日志；按应用范围过滤） |
 | 在线 | `/sessions` |
 | 代理 | `/agents`、`/agents/:id`、`/agents/quota`、`/agents/billing` |
 | 财务 | `/finance/ledger`、`/finance/settlements` |

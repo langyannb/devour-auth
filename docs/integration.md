@@ -238,6 +238,27 @@ curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:676
 校验顺序：`base64` 解出 JSON → 用 `public_key`（或 `/v1/meta` 的 `ticket_pubkey`）验
 `signature` → 检查 `exp`、`device` 与当前设备一致。验签用 Ed25519，别自己实现。
 
+### 3.9 日志与玩家资料上报 `POST /v1/logs`
+
+需要 Bearer access（会话令牌，服务端按令牌找到卡与设备）。客户端把日志按整行切成
+≤32KB 的块，每块成功后落本地进度；同 `session + seq` 重复上传是幂等覆盖。
+
+```json
+{
+  "session": "16位随机hex（每次进程启动一个）",
+  "seq": 0,
+  "text": "日志文本（可空：只更新玩家资料）",
+  "app_version": "1.0.0",
+  "player": { "name": "球球用户名", "id": "球球号" }
+}
+```
+
+- `text` 最多 48KB；`seq` 范围 0–255（单会话 8MB 上限）；`session` 只允许字母数字、`_`、`-`。
+- 服务端每个设备保留最近 5 个会话，超出按最早上传时间清理。
+- 成功返回 `{"ok":true,"data":{"stored":true}}`；令牌过期/吊销按通用错误码处理，客户端等心跳刷新后再重试。
+- 管理端通过 `GET /admin/api/users`（`q` 匹配球球名/球球号/卡密/设备码）、
+  `GET /admin/api/users/{device_id}/logs`、`GET /admin/api/users/{device_id}/logs/{session}` 查看。
+
 ---
 
 ## 4. 错误码（只看 code）

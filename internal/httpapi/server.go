@@ -169,6 +169,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/devices/{id}/unban", s.requireAdmin(s.deviceAction("unban")))
 	mux.HandleFunc("GET /admin/api/sessions", s.requireAdmin(s.listSessions))
 	mux.HandleFunc("POST /admin/api/sessions/{id}/revoke", s.requireAdmin(s.revokeSession))
+	// 账号管理（玩家资料 + 日志）
+	mux.HandleFunc("GET /admin/api/users", s.requireAdmin(s.listUserAccounts))
+	mux.HandleFunc("GET /admin/api/users/{id}/logs", s.requireAdmin(s.userLogSessions))
+	mux.HandleFunc("GET /admin/api/users/{id}/logs/{session}", s.requireAdmin(s.userLogContent))
 	mux.HandleFunc("GET /admin/api/cards/{id}/devices", s.requireAdmin(s.listCardDevices))
 	mux.HandleFunc("GET /admin/api/cards/{id}/sessions", s.requireAdmin(s.listCardSessions))
 
@@ -267,6 +271,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/session", s.clientSession)
 	mux.HandleFunc("POST /v1/consume", s.clientConsume)
 	mux.HandleFunc("POST /v1/pause", s.clientPause)
+	mux.HandleFunc("POST /v1/logs", s.clientLogs)
 
 	mux.HandleFunc("GET /v1/query/captcha", s.queryCaptcha)
 	mux.HandleFunc("POST /v1/query", s.clientQuery)
