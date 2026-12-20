@@ -23,7 +23,8 @@ func userAccountJSON(r store.UserAccountRow) map[string]any {
 		"first_seen": r.FirstSeen, "last_seen": r.LastSeen,
 		"banned": r.Banned == 1, "unbound_at": unbound,
 		"profile_updated_at": r.ProfileUpdatedAt,
-		"log_sessions":       r.LogSessions, "log_bytes": r.LogBytes, "last_log_at": r.LastLogAt,
+		"log_sessions":       r.LogSessions, "crash_sessions": r.CrashSessions,
+		"log_bytes": r.LogBytes, "last_log_at": r.LastLogAt,
 	}
 }
 
@@ -60,7 +61,7 @@ func (s *Server) userLogSessions(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(list))
 	for _, l := range list {
 		out = append(out, map[string]any{
-			"session": l.Session, "chunks": l.Chunks, "bytes": l.Bytes,
+			"session": l.Session, "kind": l.Kind, "chunks": l.Chunks, "bytes": l.Bytes,
 			"first_at": l.FirstAt, "last_at": l.LastAt,
 		})
 	}

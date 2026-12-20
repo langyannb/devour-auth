@@ -28,12 +28,14 @@ interface UserRow {
   unbound_at: number | null
   profile_updated_at: number
   log_sessions: number
+  crash_sessions: number
   log_bytes: number
   last_log_at: number
 }
 
 interface LogSession {
   session: string
+  kind: string
   chunks: number
   bytes: number
   first_at: number
@@ -179,10 +181,14 @@ const columns: DataTableColumns<UserRow> = [
     render: (r) => formatTs(r.last_seen),
   },
   {
-    title: '日志', key: 'logs', width: 130,
-    render: (r) => (r.log_sessions > 0
-      ? `${r.log_sessions} 个会话 · ${formatBytes(r.log_bytes)}`
-      : '—'),
+    title: '日志', key: 'logs', width: 190,
+    render: (r) => {
+      if (!r.log_sessions) return '—'
+      const parts = [`${r.log_sessions} 个会话`]
+      if (r.crash_sessions > 0) parts.push(`${r.crash_sessions} 个崩溃`)
+      parts.push(formatBytes(r.log_bytes))
+      return parts.join(' · ')
+    },
   },
   {
     title: '操作', key: 'op', width: 100, fixed: 'right',
@@ -192,7 +198,7 @@ const columns: DataTableColumns<UserRow> = [
 ]
 
 const sessionOptions = () => drawer.value.sessions.map((s) => ({
-  label: `${formatTs(s.last_at)} · ${formatBytes(s.bytes)} · ${s.chunks} 块`,
+  label: `${s.kind === 'crash' ? '崩溃 · ' : '运行 · '}${formatTs(s.last_at)} · ${formatBytes(s.bytes)} · ${s.chunks} 块`,
   value: s.session,
 }))
 

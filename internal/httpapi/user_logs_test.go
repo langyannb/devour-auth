@@ -164,3 +164,77 @@ func TestClientLogUploadAndAdminAccounts(t *testing.T) {
 		t.Fatalf("跨应用应查不到: %d %s", code, body)
 	}
 }
+
+func TestClientCrashLogUpload(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	if code, body := e.do(t, admin, http.MethodPost, "/admin/api/cards/quick?app_id=1", csrf, "1.2.3.4",
+		`{"kind":"day","qty":1,"multiplier":1,"device_limit":1}`); code != http.StatusOK {
+		t.Fatalf("发卡失败: %d %s", code, body)
+	}
+	var kami string
+	if err := e.st.DB().QueryRow(`SELECT kami FROM cards ORDER BY id DESC LIMIT 1`).Scan(&kami); err != nil {
+		t.Fatal(err)
+	}
+	loginBody := fmt.Sprintf(
+		`{"app":"devour","kami":%q,"device":{"fingerprint":"FP-CRASH-1","model":"PHK110","brand":"OnePlus","os":"android","app_version":"1.0.0"},"ts":%d,"nonce":"nonce-crash-upload-01"}`,
+		kami, time.Now().Unix())
+	code, body := e.do(t, &http.Client{}, http.MethodPost, "/v1/auth/login", "", "8.8.8.8", loginBody)
+	if code != http.StatusOK {
+		t.Fatalf("客户端登录失败: %d %s", code, body)
+	}
+	token := dataOf[struct {
+		AccessToken string `json:"access_token"`
+	}](t, body).AccessToken
+
+	// 崩溃报告（kind=crash）：文件名去掉 .log 当 session
+	payload := `{"session":"crash-1797775138","kind":"crash","seq":0,"text":"== Devour native crash report ==\n","app_version":"1.0.0","player":{"name":"崩溃测试","id":"QQ1"}}`
+	if code, body := doBearer(t, e.ts.URL, http.MethodPost, "/v1/logs", token, payload); code != http.StatusOK {
+		t.Fatalf("上报崩溃日志失败: %d %s", code, body)
+	}
+	// 非法 kind
+	if code, _ := doBearer(t, e.ts.URL, http.MethodPost, "/v1/logs", token,
+		`{"session":"crash-1","kind":"bogus","seq":0,"text":"x"}`); code != http.StatusBadRequest {
+		t.Fatalf("非法 kind 应 400，得到 %d", code)
+	}
+
+	code, body = e.do(t, admin, http.MethodGet, "/admin/api/users?app_id=1&q=FP-CRASH-1", "", "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("账号列表失败: %d %s", code, body)
+	}
+	list := dataOf[struct {
+		Items []map[string]any `json:"items"`
+	}](t, body)
+	if len(list.Items) != 1 {
+		t.Fatalf("账号列表条数不对: %s", body)
+	}
+	item := list.Items[0]
+	if item["crash_sessions"] != float64(1) || item["log_sessions"] != float64(1) {
+		t.Fatalf("崩溃会话计数不对: %v", item)
+	}
+	deviceID := int64(item["device_id"].(float64))
+
+	code, body = e.do(t, admin, http.MethodGet, fmt.Sprintf("/admin/api/users/%d/logs", deviceID), "", "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("日志会话列表失败: %d %s", code, body)
+	}
+	sessions := dataOf[struct {
+		Items []struct {
+			Session string `json:"session"`
+			Kind    string `json:"kind"`
+		} `json:"items"`
+	}](t, body)
+	if len(sessions.Items) != 1 || sessions.Items[0].Session != "crash-1797775138" || sessions.Items[0].Kind != "crash" {
+		t.Fatalf("崩溃会话标记不对: %s", body)
+	}
+	code, body = e.do(t, admin, http.MethodGet,
+		fmt.Sprintf("/admin/api/users/%d/logs/crash-1797775138", deviceID), "", "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("读崩溃日志失败: %d %s", code, body)
+	}
+	if got := dataOf[struct {
+		Content string `json:"content"`
+	}](t, body).Content; got != "== Devour native crash report ==\n" {
+		t.Fatalf("崩溃日志内容不对: %q", got)
+	}
+}

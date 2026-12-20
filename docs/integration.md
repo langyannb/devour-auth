@@ -245,7 +245,8 @@ curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:676
 
 ```json
 {
-  "session": "16位随机hex（每次进程启动一个）",
+  "session": "16位随机hex（每次进程启动一个）或崩溃文件名（crash-<ts>/note-<ts>）",
+  "kind": "log",
   "seq": 0,
   "text": "日志文本（可空：只更新玩家资料）",
   "app_version": "1.0.0",
@@ -253,6 +254,7 @@ curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:676
 }
 ```
 
+- `kind`：`log`（运行日志，默认）或 `crash`（崩溃/异常报告：`crash-*.log`、`note-*.log`）。
 - `text` 最多 48KB；`seq` 范围 0–255（单会话 8MB 上限）；`session` 只允许字母数字、`_`、`-`。
 - 服务端每个设备保留最近 5 个会话，超出按最早上传时间清理。
 - 成功返回 `{"ok":true,"data":{"stored":true}}`；令牌过期/吊销按通用错误码处理，客户端等心跳刷新后再重试。

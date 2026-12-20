@@ -18,6 +18,7 @@ const (
 // LogReport 客户端日志上报请求体（/v1/logs）。
 type LogReport struct {
 	Session    string `json:"session"`
+	Kind       string `json:"kind"` // log（默认）| crash
 	Seq        int    `json:"seq"`
 	Text       string `json:"text"`
 	AppVersion string `json:"app_version"`
@@ -41,6 +42,13 @@ func (s *Service) ReportLogs(ctx context.Context, accessToken string, req LogRep
 	if len(req.Text) > MaxLogTextBytes {
 		return apierr.New(apierr.BadInput, "单块日志过大")
 	}
+	kind := strings.TrimSpace(req.Kind)
+	if kind == "" {
+		kind = "log"
+	}
+	if kind != "log" && kind != "crash" {
+		return apierr.New(apierr.BadInput, "kind 不合法")
+	}
 	name := truncateBytes(strings.TrimSpace(req.Player.Name), maxLogFieldBytes)
 	id := truncateBytes(strings.TrimSpace(req.Player.ID), maxLogFieldBytes)
 	appVersion := truncateBytes(strings.TrimSpace(req.AppVersion), 32)
@@ -62,7 +70,7 @@ func (s *Service) ReportLogs(ctx context.Context, accessToken string, req LogRep
 		}
 	}
 	if req.Text != "" {
-		if err := s.st.PutClientLogChunkTx(ctx, tx, sess.DeviceID, sess.CardID, req.Session, req.Seq, req.Text, now); err != nil {
+		if err := s.st.PutClientLogChunkTx(ctx, tx, sess.DeviceID, sess.CardID, req.Session, kind, req.Seq, req.Text, now); err != nil {
 			return err
 		}
 	}

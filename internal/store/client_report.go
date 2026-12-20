@@ -41,13 +41,14 @@ func (s *Store) UpsertClientProfileTx(ctx context.Context, tx *sql.Tx, deviceID,
 
 // PutClientLogChunkTx 幂等写入一块日志（同设备同会话同 seq 覆盖），并限制会话数量。
 func (s *Store) PutClientLogChunkTx(ctx context.Context, tx *sql.Tx, deviceID, cardID int64,
-	session string, seq int, content string, now int64) error {
+	session, kind string, seq int, content string, now int64) error {
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO client_log_chunks(device_id, session, seq, card_id, content, uploaded_at)
-		 VALUES(?,?,?,?,?,?)
+		`INSERT INTO client_log_chunks(device_id, session, seq, card_id, kind, content, uploaded_at)
+		 VALUES(?,?,?,?,?,?,?)
 		 ON CONFLICT(device_id, session, seq) DO UPDATE SET
-		   card_id = excluded.card_id, content = excluded.content, uploaded_at = excluded.uploaded_at`,
-		deviceID, session, seq, cardID, content, now); err != nil {
+		   card_id = excluded.card_id, kind = excluded.kind,
+		   content = excluded.content, uploaded_at = excluded.uploaded_at`,
+		deviceID, session, seq, cardID, kind, content, now); err != nil {
 		return err
 	}
 	if seq != 0 {
@@ -86,6 +87,7 @@ type UserAccountRow struct {
 	GameID           string
 	ProfileUpdatedAt int64
 	LogSessions      int64
+	CrashSessions    int64
 	LogBytes         int64
 	LastLogAt        int64
 }
@@ -94,12 +96,13 @@ const userAccountSelect = `SELECT d.id, d.card_id, d.fingerprint, COALESCE(d.mod
        COALESCE(d.os,''), COALESCE(d.app_version,''), d.first_seen, d.last_seen, d.banned, d.unbound_at,
        c.kami, c.kind, c.status, c.expire_at, COALESCE(c.note,''),
        COALESCE(p.game_name,''), COALESCE(p.game_id,''), COALESCE(p.updated_at,0),
-       COALESCE(l.sessions,0), COALESCE(l.bytes,0), COALESCE(l.last_at,0)
+       COALESCE(l.sessions,0), COALESCE(l.crashes,0), COALESCE(l.bytes,0), COALESCE(l.last_at,0)
   FROM devices d
   JOIN cards c ON c.id = d.card_id
   LEFT JOIN client_profiles p ON p.device_id = d.id
   LEFT JOIN (
     SELECT device_id, COUNT(DISTINCT session) AS sessions,
+           COUNT(DISTINCT CASE WHEN kind = 'crash' THEN session END) AS crashes,
            SUM(LENGTH(CAST(content AS BLOB))) AS bytes, MAX(uploaded_at) AS last_at
       FROM client_log_chunks GROUP BY device_id
   ) l ON l.device_id = d.id`
@@ -110,7 +113,7 @@ func scanUserAccount(sc interface{ Scan(...any) error }) (UserAccountRow, error)
 		&r.OS, &r.AppVersion, &r.FirstSeen, &r.LastSeen, &r.Banned, &r.UnboundAt,
 		&r.Kami, &r.Kind, &r.Status, &r.ExpireAt, &r.Note,
 		&r.GameName, &r.GameID, &r.ProfileUpdatedAt,
-		&r.LogSessions, &r.LogBytes, &r.LastLogAt)
+		&r.LogSessions, &r.CrashSessions, &r.LogBytes, &r.LastLogAt)
 	return r, err
 }
 
@@ -171,6 +174,7 @@ func (s *Store) UserAccountByDevice(ctx context.Context, deviceID int64) (UserAc
 // ClientLogSession 一次客户端会话的日志摘要。
 type ClientLogSession struct {
 	Session string
+	Kind    string // log / crash
 	Chunks  int64
 	Bytes   int64
 	FirstAt int64
@@ -180,7 +184,7 @@ type ClientLogSession struct {
 // ListClientLogSessions 某台设备上报过的日志会话，最新在前。
 func (s *Store) ListClientLogSessions(ctx context.Context, deviceID int64) ([]ClientLogSession, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT session, COUNT(*), SUM(LENGTH(CAST(content AS BLOB))) AS bytes,
+		`SELECT session, MAX(kind), COUNT(*), SUM(LENGTH(CAST(content AS BLOB))) AS bytes,
 		        MIN(uploaded_at), MAX(uploaded_at)
 		   FROM client_log_chunks WHERE device_id = ?
 		  GROUP BY session ORDER BY MAX(uploaded_at) DESC`, deviceID)
@@ -191,7 +195,7 @@ func (s *Store) ListClientLogSessions(ctx context.Context, deviceID int64) ([]Cl
 	var out []ClientLogSession
 	for rows.Next() {
 		var l ClientLogSession
-		if err := rows.Scan(&l.Session, &l.Chunks, &l.Bytes, &l.FirstAt, &l.LastAt); err != nil {
+		if err := rows.Scan(&l.Session, &l.Kind, &l.Chunks, &l.Bytes, &l.FirstAt, &l.LastAt); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

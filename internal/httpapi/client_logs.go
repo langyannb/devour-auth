@@ -16,8 +16,8 @@ func (s *Server) clientLogs(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, CodeUnauthorized, "缺少访问令牌")
 		return
 	}
-	// 每个令牌每分钟最多 240 块：客户端正常每 2 秒最多一块，留足重试余量。
-	if !s.lim.Allow("client:logs:"+auth.HashToken(tok)[:24], 240, time.Minute) {
+	// 每个令牌每分钟最多 480 块：客户端每轮最多 4 块、约 1 秒一轮，留足余量。
+	if !s.lim.Allow("client:logs:"+auth.HashToken(tok)[:24], 480, time.Minute) {
 		writeErr(w, http.StatusTooManyRequests, CodeRateLimited, "操作过于频繁")
 		return
 	}
