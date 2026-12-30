@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { NSelect, type MenuOption } from 'naive-ui'
 import PortalShell from '../components/PortalShell.vue'
 import { adminAppID, api, getCSRF, getCurrentApp, markSignedOut, setCurrentApp, tryRestore } from '../api'
-import ReauthDialog from './ReauthDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -68,6 +67,7 @@ const fullMenu = computed<MenuOption[]>(() => [
     label: '运维',
     children: [
       { label: '运营', key: '/ops' },
+      { label: '热更新', key: '/updates' },
       { label: '日志', key: '/events' },
       { label: '审计', key: '/audit' },
       { label: '安全', key: '/security' },
@@ -188,5 +188,4 @@ onMounted(loadApps)
       </transition>
     </router-view>
   </PortalShell>
-  <ReauthDialog />
 </template>

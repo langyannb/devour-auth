@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/agent"
@@ -27,6 +28,7 @@ type Options struct {
 	BackupDir  string
 	DBPath     string
 	ListenAddr string
+	UpdateDir  string
 	Notifier   card.Notifier
 	// CaptchaNew / CaptchaVerify 可选钩子：测试注入用，nil 时走内置图形验证码。
 	CaptchaNew    func() (id, img string)
@@ -50,6 +52,7 @@ type Server struct {
 	backupDir     string
 	dbPath        string
 	listenAddr    string
+	updateDir     string
 	lim           *auth.Limiter
 	openNonces    *auth.Limiter
 	captchaNew    func() (id, img string)
@@ -72,6 +75,10 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 			captchaVerify = verifyFn
 		}
 	}
+	updateDir := opt.UpdateDir
+	if updateDir == "" {
+		updateDir = filepath.Join(filepath.Dir(opt.DBPath), "updates")
+	}
 	return &Server{
 		st:            st,
 		cards:         cardSvc,
@@ -89,6 +96,7 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 		backupDir:     opt.BackupDir,
 		dbPath:        opt.DBPath,
 		listenAddr:    opt.ListenAddr,
+		updateDir:     updateDir,
 		lim:           auth.NewLimiter(),
 		openNonces:    auth.NewLimiter(),
 		captchaNew:    captchaNew,
@@ -109,12 +117,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/accounts", s.requireAdmin(s.requireGlobal(s.requireRole("admin", s.createAccount))))
 	mux.HandleFunc("POST /admin/api/accounts/{id}/reset-password", s.requireAdmin(s.requireGlobal(s.requireRole("admin", s.resetAccountPassword))))
 	mux.HandleFunc("PATCH /admin/api/accounts/{id}/ip", s.requireAdmin(s.requireGlobal(s.requireRole("admin", s.requireReauth(s.setAccountIPAllow)))))
-	mux.HandleFunc("POST /admin/api/reauth", s.requireAdmin(s.adminReauth))
-	mux.HandleFunc("POST /admin/api/me/totp/setup", s.requireAdmin(s.adminTOTPSetup))
-	mux.HandleFunc("POST /admin/api/me/totp/enable", s.requireAdmin(s.adminTOTPEnable))
-	mux.HandleFunc("POST /admin/api/me/totp/disable", s.requireAdmin(s.adminTOTPDisable))
 
-	// 应用、卡类型、权限（改价/改策略需 reauth）
+	// 应用、卡类型、权限（保留角色与应用范围检查）
 	mux.HandleFunc("GET /admin/api/apps", s.requireAdmin(s.listApps))
 	mux.HandleFunc("GET /admin/api/integration", s.requireAdmin(s.integrationInfo))
 	mux.HandleFunc("POST /admin/api/apps", s.requireAdmin(s.requireGlobal(s.requireRole("admin", s.createApp))))
@@ -137,7 +141,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/api/cards/{id}", s.requireAdmin(s.getCard))
 	mux.HandleFunc("POST /admin/api/cards/{id}/ban", s.requireAdmin(s.cardStatusAction("ban", s.cards.Ban)))
 	mux.HandleFunc("POST /admin/api/cards/{id}/unban", s.requireAdmin(s.cardStatusAction("unban", s.cards.Unban)))
-	mux.HandleFunc("POST /admin/api/cards/{id}/recycle", s.requireAdmin(s.cardStatusAction("recycle", s.cards.Recycle)))
+	mux.HandleFunc("DELETE /admin/api/cards/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.deleteCard))))
 	mux.HandleFunc("POST /admin/api/cards/{id}/unbind", s.requireAdmin(s.cardStatusAction("unbind", s.cards.Unbind)))
 	mux.HandleFunc("POST /admin/api/cards/{id}/reset-rebind", s.requireAdmin(s.cardStatusAction("reset_rebind", s.cards.ResetRebind)))
 	mux.HandleFunc("POST /admin/api/cards/{id}/extend", s.requireAdmin(s.extendCard))
@@ -237,6 +241,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/notices/{id}/toggle", s.requireAdmin(s.toggleNotice))
 	mux.HandleFunc("GET /admin/api/flags", s.requireAdmin(s.listFlagsAdmin))
 	mux.HandleFunc("PUT /admin/api/flags", s.requireAdmin(s.setFlag))
+	// 原生插件热更新：包存服务器本地磁盘，测试/正式独立记录。
+	mux.HandleFunc("GET /admin/api/update-releases", s.requireAdmin(s.listUpdateReleases))
+	mux.HandleFunc("POST /admin/api/update-releases", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.uploadUpdateRelease))))
+	mux.HandleFunc("PUT /admin/api/update-releases/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.editUpdateRelease))))
+	mux.HandleFunc("DELETE /admin/api/update-releases/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.deleteUpdateRelease))))
+	mux.HandleFunc("POST /admin/api/update-releases/{id}/toggle", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.toggleUpdateRelease))))
+	mux.HandleFunc("POST /admin/api/update-releases/{id}/promote", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.promoteUpdateRelease))))
+	mux.HandleFunc("GET /admin/api/update-targets", s.requireAdmin(s.listUpdateTargets))
 
 	// 客户端元信息与离线票据
 	mux.HandleFunc("GET /v1/meta", s.meta)
@@ -272,6 +284,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/consume", s.clientConsume)
 	mux.HandleFunc("POST /v1/pause", s.clientPause)
 	mux.HandleFunc("POST /v1/logs", s.clientLogs)
+	mux.HandleFunc("GET /v1/updates/resolve", s.resolveClientUpdate)
+	mux.HandleFunc("GET /v1/updates/{id}/artifact", s.downloadClientUpdate)
+	mux.HandleFunc("GET /v1/body/resolve", s.resolveBodyUpdate)
+	mux.HandleFunc("GET /v1/body/{id}/artifact", s.downloadBodyUpdate)
 
 	mux.HandleFunc("GET /v1/query/captcha", s.queryCaptcha)
 	mux.HandleFunc("POST /v1/query", s.clientQuery)

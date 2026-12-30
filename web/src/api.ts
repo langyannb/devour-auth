@@ -81,12 +81,13 @@ async function request<T>(path: string, init: RequestInit = {}, scope: Scope = '
   }
   const method = (init.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = {}
-  if (init.body) headers['Content-Type'] = 'application/json'
+  const multipart = typeof FormData !== 'undefined' && init.body instanceof FormData
+  if (init.body && !multipart) headers['Content-Type'] = 'application/json'
   if (method !== 'GET' && method !== 'HEAD') headers['X-CSRF-Token'] = getCSRF(scope)
 
-  // 15 秒超时：网络卡住时给明确反馈，而不是一直转圈
+  // 普通接口 15 秒；上传安装包允许更长，但仍给明确超时。
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 15000)
+  const timer = setTimeout(() => ctrl.abort(), multipart ? 120000 : 15000)
   let res: Response
   try {
     res = await fetch(path, {
@@ -134,6 +135,8 @@ export const api = {
   patch: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: <T>(path: string, form: FormData) =>
+    request<T>(path, { method: 'POST', body: form }),
 }
 
 export const agentApi = {

@@ -48,6 +48,7 @@ const adminRoutes: RouteRecordRaw[] = [
       { path: 'plans', meta: { title: '价格模板' }, component: () => import('./views/Plans.vue') },
       { path: 'agents/:id', component: () => import('./views/AgentDetail.vue') },
       { path: 'ops', meta: { title: '运营' }, component: () => import('./views/Ops.vue') },
+      { path: 'updates', meta: { title: '热更新' }, component: () => import('./views/Updates.vue') },
       { path: 'audit', meta: { title: '审计' }, component: () => import('./views/Audit.vue') },
       { path: 'settings', meta: { title: '设置' }, component: () => import('./views/Settings.vue') },
       { path: 'security', meta: { title: '安全' }, component: () => import('./views/Security.vue') },

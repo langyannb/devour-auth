@@ -35,7 +35,7 @@ func (s *Server) newAPIKey(ctx context.Context, appID int64, name, scopes string
 }
 
 // createTenant 一键开通一个开发者：应用 + 绑定该应用的管理员 + 开放接口密钥。
-// 只给全局管理员用；密码、恢复码只在这里返回一次，API 密钥之后可在对接信息里再查。
+// 只给全局管理员用；管理员密码由调用方直接输入，API 密钥之后可在对接信息里再查。
 func (s *Server) createTenant(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var req struct {
@@ -75,16 +75,12 @@ func (s *Server) createTenant(w http.ResponseWriter, r *http.Request) {
 
 	password := req.Password
 	if password == "" {
-		p, err := randomCode(16)
-		if err != nil {
-			internalErr(w, s.log, "生成密码失败", err)
-			return
-		}
-		password = p
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "管理员密码必填")
+		return
 	}
 	if len(password) < auth.MinPasswordLen {
 		writeErr(w, http.StatusBadRequest, CodeBadInput,
-			fmt.Sprintf("密码至少 %d 位，或留空自动生成", auth.MinPasswordLen))
+			fmt.Sprintf("密码至少 %d 位", auth.MinPasswordLen))
 		return
 	}
 	scopes := strings.TrimSpace(req.Scopes)
@@ -112,18 +108,9 @@ func (s *Server) createTenant(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, s.log, "哈希失败", err)
 		return
 	}
-	adminID, err := s.st.CreateAdmin(ctx, username, hash, "admin", "", appID, now)
+	_, err = s.st.CreateAdmin(ctx, username, hash, "admin", "", appID, now)
 	if err != nil {
 		internalErr(w, s.log, "建管理员失败（应用已建好）", err)
-		return
-	}
-	plain, hashes, err := newRecoveryCodes()
-	if err != nil {
-		internalErr(w, s.log, "生成恢复码失败", err)
-		return
-	}
-	if err := s.st.AddRecoveryCodes(ctx, adminID, hashes); err != nil {
-		internalErr(w, s.log, "保存恢复码失败", err)
 		return
 	}
 	keyID, secret, err := s.newAPIKey(ctx, appID, name+" 发货密钥", scopes)
@@ -138,9 +125,9 @@ func (s *Server) createTenant(w http.ResponseWriter, r *http.Request) {
 
 	writeData(w, map[string]any{
 		"app":     map[string]any{"id": appID, "code": code, "name": name},
-		"admin":   map[string]any{"username": username, "password": password, "recovery_codes": plain},
+		"admin":   map[string]any{"username": username},
 		"api_key": map[string]any{"key_id": keyID, "secret": secret, "scopes": scopes},
 		"login":   "/login",
-		"hint":    "密码和恢复码只显示这一次；API 密钥「对接信息 → 开放接口」里随时能再看",
+		"hint":    "管理员密码由你刚才设置，不会再次显示；API 密钥可在「对接信息 → 开放接口」查看",
 	})
 }

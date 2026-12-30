@@ -31,7 +31,8 @@ type env struct {
 func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -64,6 +65,7 @@ func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 		TicketKey: priv,
 		AdminHost: "admin.test",
 		AgentHost: "agent.test",
+		DBPath:    dbPath,
 	}
 	for _, f := range tweak {
 		f(&opt)
@@ -164,6 +166,11 @@ func TestOperatorCannotAdminOnlyRoutes(t *testing.T) {
 		`{"code":"x","name":"x","kind":"forever"}`)
 	if code != http.StatusForbidden {
 		t.Fatalf("operator 改策略应 403，得到 %d %s", code, body)
+	}
+	code, body = e.do(t, c, http.MethodPost, "/admin/api/cards/batch?app_id=1", csrf, "2.2.2.2",
+		`{"ids":[1],"action":"delete"}`)
+	if code != http.StatusForbidden {
+		t.Fatalf("operator 批量删卡应 403，得到 %d %s", code, body)
 	}
 	// 只读接口允许
 	if code, _ := e.do(t, c, http.MethodGet, "/admin/api/cards", "", "2.2.2.2", ""); code != http.StatusOK {

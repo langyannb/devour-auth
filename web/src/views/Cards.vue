@@ -204,12 +204,12 @@ function bulkSeconds(): number {
 async function previewBulk(action: string) {
   err.value = ''
   notice.value = ''
-  const scope = action === 'recycle' ? 'expired' : bulkScope.value
+  const scope = action === 'delete' ? 'expired' : bulkScope.value
   try {
     const d = await api.get<{ total: number; time_cards: number }>(
       `/admin/api/cards/bulk-preview?scope=${scope}`,
     )
-    const n = action === 'recycle' ? d.total : d.time_cards
+    const n = action === 'delete' ? d.total : d.time_cards
     if (n === 0) {
       notice.value = `「${scopeLabels[scope]}」没有可操作的卡`
       return
@@ -217,12 +217,12 @@ async function previewBulk(action: string) {
     const unit = bulkUnit.value === 'day' ? '天' : '小时'
     const what = action === 'add'
       ? `加时 ${bulkValue.value} ${unit}`
-      : action === 'subtract' ? `扣时 ${bulkValue.value} ${unit}` : '清理（置为已回收）'
+      : action === 'subtract' ? `扣时 ${bulkValue.value} ${unit}` : '永久删除（绑定设备、会话和日志一并清理）'
     confirmBox.value = {
       show: true,
       action,
-      seconds: action === 'recycle' ? 0 : bulkSeconds(),
-      text: `将对「${scopeLabels[scope]}」的 ${n} 张卡${what}，操作不可逐张撤销。`,
+      seconds: action === 'delete' ? 0 : bulkSeconds(),
+      text: `将对「${scopeLabels[scope]}」的 ${n} 张卡${what}。操作不可恢复。`,
     }
   } catch (e) {
     err.value = (e as Error).message
@@ -234,7 +234,7 @@ async function doBulk() {
   err.value = ''
   notice.value = ''
   const { action, seconds } = confirmBox.value
-  const scope = action === 'recycle' ? 'expired' : bulkScope.value
+  const scope = action === 'delete' ? 'expired' : bulkScope.value
   try {
     const d = await api.post<{ affected: number }>('/admin/api/cards/bulk', { scope, action, seconds })
     notice.value = `已处理 ${d.affected} 张（${scopeLabels[scope]}）`
@@ -279,7 +279,7 @@ onMounted(load)
       />
       <n-button size="small" :loading="bulkBusy" @click="previewBulk('add')">全部加时</n-button>
       <n-button size="small" :loading="bulkBusy" @click="previewBulk('subtract')">全部扣时</n-button>
-      <n-button size="small" type="error" ghost :loading="bulkBusy" @click="previewBulk('recycle')">清理已过期</n-button>
+      <n-button size="small" type="error" ghost :loading="bulkBusy" @click="previewBulk('delete')">删除已过期</n-button>
     </div>
 
     <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
@@ -290,7 +290,7 @@ onMounted(load)
       <n-button size="small" :loading="busy" @click="batch('ban')">批量封禁</n-button>
       <n-button size="small" :loading="busy" @click="batch('unban')">批量解封</n-button>
       <n-button size="small" :loading="busy" @click="batch('unbind')">批量解绑</n-button>
-      <n-button size="small" type="warning" :loading="busy" @click="batch('recycle')">批量回收</n-button>
+      <n-button size="small" type="error" :loading="busy" @click="batch('delete')">批量删除</n-button>
     </div>
 
     <n-data-table

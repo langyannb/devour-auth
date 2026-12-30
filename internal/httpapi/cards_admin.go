@@ -86,7 +86,16 @@ func (s *Server) batchCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	app, err := s.appFromQuery(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "应用不存在")
+		return
+	}
 	c := adminFrom(r)
+	if req.Action == "delete" && c.Admin.Role != "admin" {
+		writeErr(w, http.StatusForbidden, CodeUnauthorized, "权限不足")
+		return
+	}
 	ch := func(action string) card.StatusChange {
 		return card.StatusChange{
 			Action: action,
@@ -110,7 +119,9 @@ func (s *Server) batchCards(w http.ResponseWriter, r *http.Request) {
 		case "unban":
 			err = s.cards.Unban(ctx, id, ch("card.unban"))
 		case "recycle":
-			err = s.cards.Recycle(ctx, id, ch("card.recycle"))
+			err = fmt.Errorf("回收动作已移除，请使用删除")
+		case "delete":
+			err = s.st.DeleteCard(ctx, app.ID, id)
 		case "unbind":
 			err = s.cards.Unbind(ctx, id, ch("card.unbind"))
 		case "extend":
@@ -131,8 +142,36 @@ func (s *Server) batchCards(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		okCount++
+		if req.Action == "delete" {
+			_ = s.writeAudit(ctx, c, "card.delete", fmt.Sprintf("card:%d", id),
+				"", `{}`, clientIP(r))
+		}
 	}
 	writeData(w, map[string]any{"ok_count": okCount, "failed": failed})
+}
+
+func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
+	app, err := s.appFromQuery(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "应用不存在")
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "id 不合法")
+		return
+	}
+	if err := s.st.DeleteCard(r.Context(), app.ID, id); err != nil {
+		if err == store.ErrNotFound {
+			writeErr(w, http.StatusNotFound, CodeBadInput, "卡密不存在")
+			return
+		}
+		internalErr(w, s.log, "删除卡密失败", err)
+		return
+	}
+	_ = s.writeAudit(r.Context(), adminFrom(r), "card.delete",
+		fmt.Sprintf("card:%d", id), "", `{}`, clientIP(r))
+	writeData(w, map[string]any{"id": id, "deleted": true})
 }
 
 // exportCards 导出 CSV（带 BOM，Excel 直接打开不乱码）。
