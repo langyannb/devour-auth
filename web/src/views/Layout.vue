@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { NSelect, type MenuOption } from 'naive-ui'
 import PortalShell from '../components/PortalShell.vue'
 import { adminAppID, api, getCSRF, getCurrentApp, markSignedOut, setCurrentApp, tryRestore } from '../api'
-import ReauthDialog from './ReauthDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -189,5 +188,4 @@ onMounted(loadApps)
       </transition>
     </router-view>
   </PortalShell>
-  <ReauthDialog />
 </template>

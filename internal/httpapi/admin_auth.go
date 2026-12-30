@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	adminIdleTimeout = 4 * time.Hour
-	adminAbsTimeout  = 12 * time.Hour
+	adminIdleTimeout = 7 * 24 * time.Hour
+	adminAbsTimeout  = 30 * 24 * time.Hour
 	reauthWindow     = 5 * time.Minute
 
 	loginPerIP       = 5
@@ -87,24 +87,7 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if a.TotpSecret != "" {
-		// 恢复码可以代替动态码，用一次作废
-		if req.RecoveryCode != "" {
-			used, err := s.st.UseRecoveryCode(ctx, a.ID, auth.HashToken(req.RecoveryCode), now.Unix())
-			if err != nil || !used {
-				writeErr(w, http.StatusUnauthorized, CodeUnauthorized, "恢复码无效或已使用")
-				return
-			}
-		} else {
-			secret, err := auth.DecodeTOTPSecret(a.TotpSecret)
-			if err != nil || !auth.ValidateTOTP(secret, req.TOTP, now) {
-				writeErr(w, http.StatusUnauthorized, CodeUnauthorized, "动态验证码错误")
-				return
-			}
-		}
-	}
-
-	// 登录 IP 白名单在密码 + TOTP 都通过后、建会话前判定（design.md 16.4）。
+	// 登录 IP 白名单在密码通过后、建会话前判定。
 	// 精确匹配声明的 IP / CIDR，不复用会话绑定的 /24 容忍。
 	if a.IPAllow != "" {
 		_, prefixes, err := parseIPAllow(a.IPAllow)
@@ -136,11 +119,6 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.RevokeOtherAdminSessions(ctx, a.ID, sessID, now.Unix()); err != nil {
 		s.log.Error("踢旧会话失败", "err", err)
 	}
-	// 登录本身已经验过密码 + TOTP，5 分钟内做敏感操作不必重复验证
-	if err := s.st.SetAdminReauth(ctx, sessID, now.Add(reauthWindow).Unix()); err != nil {
-		s.log.Error("设置 reauth 窗口失败", "err", err)
-	}
-
 	s.lim.Reset("admin:login:acct:" + req.Username)
 	s.setAdminCookie(w, r, token, expires)
 	writeData(w, map[string]any{
@@ -281,15 +259,9 @@ func (s *Server) requireRole(role string, next http.HandlerFunc) http.HandlerFun
 	}
 }
 
-// requireReauth 敏感操作：5 分钟内做过一次密码 + TOTP 校验。
+// requireReauth 保留路由包装。单人常用后台不再执行二次验证。
 func (s *Server) requireReauth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if adminFrom(r).Session.ReauthUntil <= s.now().Unix() {
-			writeErr(w, http.StatusForbidden, CodeUnauthorized, "需要重新验证身份")
-			return
-		}
-		next(w, r)
-	}
+	return next
 }
 
 func (s *Server) adminCookieName(r *http.Request) string {

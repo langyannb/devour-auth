@@ -189,10 +189,13 @@ func (s *Service) Login(ctx context.Context, req LoginReq, ip, ua string) (Sessi
 		}
 	}
 
-	// 时长卡 / 试用卡：首次登录开始计时
-	if !row.ActivatedAt.Valid && (row.Kind == store.KindDuration || row.Kind == store.KindTrial) {
+	// 任意卡首次登录即视为已使用；时长卡/试用卡同时开始计时。
+	firstUse := !row.ActivatedAt.Valid
+	if firstUse {
+		row.ActivatedAt = sql.NullInt64{Int64: now.Unix(), Valid: true}
+	}
+	if firstUse && (row.Kind == store.KindDuration || row.Kind == store.KindTrial) {
 		if dur := snap.TotalSeconds(); dur > 0 {
-			row.ActivatedAt = sql.NullInt64{Int64: now.Unix(), Valid: true}
 			row.ExpireAt = now.Unix() + dur
 		}
 	}
@@ -208,9 +211,6 @@ func (s *Service) Login(ctx context.Context, req LoginReq, ip, ua string) (Sessi
 				return SessionView{}, apierr.New(apierr.CardExhausted, "次数已用尽")
 			}
 			row.RemainTimes--
-			if !row.ActivatedAt.Valid {
-				row.ActivatedAt = sql.NullInt64{Int64: now.Unix(), Valid: true}
-			}
 		}
 	}
 

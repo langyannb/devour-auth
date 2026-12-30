@@ -7,7 +7,6 @@ import { api, authed, markSignedIn, setAdminApp, setCSRF } from '../api'
 const router = useRouter()
 const username = ref('')
 const password = ref('')
-const totp = ref('')
 const err = ref('')
 const busy = ref(false)
 
@@ -23,7 +22,6 @@ async function submit() {
     const d = await api.post<LoginData>('/admin/api/login', {
       username: username.value,
       password: password.value,
-      totp: totp.value,
     })
     setCSRF(d.csrf_token)
     setAdminApp(d.admin.app_id)
@@ -54,9 +52,6 @@ async function submit() {
             show-password-on="click"
             autocomplete="current-password"
           />
-        </n-form-item>
-        <n-form-item label="动态验证码（未绑定可留空）">
-          <n-input v-model:value="totp" placeholder="6 位数字" maxlength="6" />
         </n-form-item>
         <n-button type="primary" block :loading="busy" @click="submit">{{ busy ? '登录中…' : '登录' }}</n-button>
       </n-form>

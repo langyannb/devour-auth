@@ -87,8 +87,8 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 	}
 }
 
-// 验收项 15：超过 reauth 窗口的敏感操作 → 403。
-func TestReauthRequiredForSensitiveOps(t *testing.T) {
+// 单人常用后台：超过旧 reauth 窗口也不再弹二次验证。
+func TestNoReauthForSensitiveOps(t *testing.T) {
 	e := setup(t)
 	c, csrf := e.login(t, "admin", "5.5.5.5")
 	// 把会话的 reauth 窗口置为过期
@@ -97,8 +97,8 @@ func TestReauthRequiredForSensitiveOps(t *testing.T) {
 	}
 	code, body := e.do(t, c, http.MethodPost, "/admin/api/agents", csrf, "5.5.5.5",
 		`{"name":"nope","password":"a-very-long-password"}`)
-	if code != http.StatusForbidden {
-		t.Fatalf("未 reauth 建代理应 403，得到 %d %s", code, body)
+	if code != http.StatusOK {
+		t.Fatalf("敏感操作不应再要求 reauth，得到 %d %s", code, body)
 	}
 }
 

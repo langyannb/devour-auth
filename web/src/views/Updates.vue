@@ -19,6 +19,7 @@ interface UpdateTarget {
 interface UpdateRelease {
   id: number
   artifact_id: number
+  component: 'body' | 'plugin'
   channel: 'test' | 'production'
   version: string
   notes: string
@@ -40,6 +41,7 @@ const err = ref('')
 const notice = ref('')
 const artifactInput = ref<HTMLInputElement | null>(null)
 const form = ref({
+  component: 'body' as 'body' | 'plugin',
   channel: 'test' as 'test' | 'production',
   version: '',
   min_host_version: '1.0.0',
@@ -130,6 +132,7 @@ async function publish() {
   notice.value = ''
   const data = new FormData()
   data.set('channel', form.value.channel)
+  data.set('component', form.value.component)
   data.set('version', form.value.version.trim())
   data.set('min_host_version', form.value.min_host_version.trim() || '1.0.0')
   data.set('required', form.value.required ? '1' : '0')
@@ -221,6 +224,52 @@ async function promote(row: UpdateRelease) {
   }
 }
 
+async function deleteRelease(row: UpdateRelease) {
+  if (row.active) {
+    err.value = '请先停用这个发布，再删除安装包'
+    return
+  }
+  if (!window.confirm(`永久删除 ${row.version} 的发布记录和服务器包文件？此操作不可恢复。`)) return
+  busy.value = true
+  err.value = ''
+  try {
+    await api.delete(`/admin/api/update-releases/${row.id}`)
+    notice.value = `${row.version} 已删除`
+    await load()
+  } catch (e) {
+    err.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function cleanupUnused() {
+  const candidates = releases.value.filter((row) => !row.active)
+  if (candidates.length === 0) {
+    notice.value = '没有停用的包需要清理'
+    return
+  }
+  if (!window.confirm(`尝试删除 ${candidates.length} 条停用发布；仍被其他发布复用的文件会自动跳过。`)) return
+  busy.value = true
+  err.value = ''
+  let deleted = 0
+  let skipped = 0
+  try {
+    for (const row of candidates) {
+      try {
+        await api.delete(`/admin/api/update-releases/${row.id}`)
+        deleted++
+      } catch {
+        skipped++
+      }
+    }
+    notice.value = `已删除 ${deleted} 个包${skipped ? `，${skipped} 个因仍被复用而保留` : ''}`
+    await load()
+  } finally {
+    busy.value = false
+  }
+}
+
 function targetText(row: UpdateRelease): string {
   if (row.channel === 'production') return '全部授权设备'
   return row.target_fingerprints.map((fingerprint) =>
@@ -248,6 +297,13 @@ onMounted(load)
           </n-tag>
         </header>
         <div class="form-grid">
+          <label>
+            更新内容
+            <n-select v-model:value="form.component" :options="[
+              { label: '本体 · 大包热更新', value: 'body' },
+              { label: '扩展插件 · 小包', value: 'plugin' },
+            ]" />
+          </label>
           <label>
             频道
             <n-select v-model:value="form.channel" :options="[
@@ -288,13 +344,19 @@ onMounted(load)
             <h2>发布记录</h2>
             <p>共 {{ releases.length }} 条。已发布的测试目标可以随时编辑。</p>
           </div>
-          <n-button size="small" :loading="loading" @click="load">刷新</n-button>
+          <n-space>
+            <n-button size="small" type="error" secondary :loading="busy" @click="cleanupUnused">清理停用包</n-button>
+            <n-button size="small" :loading="loading" @click="load">刷新</n-button>
+          </n-space>
         </header>
         <div v-if="releases.length === 0" class="empty">还没有热更新发布。</div>
         <article v-for="row in releases" :key="row.id" class="release" :class="{ inactive: !row.active }">
           <div class="release-head">
             <div class="version-line">
               <span class="version">v{{ row.version }}</span>
+              <n-tag size="small" :bordered="false">
+                {{ row.component === 'body' ? '本体' : '插件' }}
+              </n-tag>
               <n-tag size="small" :type="row.channel === 'test' ? 'warning' : 'success'" :bordered="false">
                 {{ row.channel === 'test' ? '测试' : '正式' }}
               </n-tag>
@@ -318,6 +380,7 @@ onMounted(load)
               <n-button v-if="row.channel === 'test'" size="tiny" type="primary" :loading="busy" @click="promote(row)">
                 采用为正式版本
               </n-button>
+              <n-button size="tiny" type="error" :disabled="row.active" :loading="busy" @click="deleteRelease(row)">删除</n-button>
             </n-space>
           </footer>
         </article>

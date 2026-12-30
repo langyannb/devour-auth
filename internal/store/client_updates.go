@@ -196,12 +196,12 @@ func (s *Store) ListUpdateReleases(ctx context.Context, appID int64) ([]UpdateRe
 	return out, rows.Err()
 }
 
-func (s *Store) resolveUpdate(ctx context.Context, appID int64, fingerprint, channel string) (UpdateRelease, error) {
+func (s *Store) resolveUpdate(ctx context.Context, appID int64, fingerprint, channel, component string) (UpdateRelease, error) {
 	q := `SELECT ` + updateReleaseCols + `
 		FROM update_releases r JOIN update_artifacts a ON a.id = r.artifact_id
 		LEFT JOIN update_release_devices t ON t.release_id = r.id
-		WHERE r.app_id=? AND r.active=1 AND r.channel=?`
-	args := []any{appID, channel}
+		WHERE r.app_id=? AND r.active=1 AND r.channel=? AND a.component=?`
+	args := []any{appID, channel, component}
 	if channel == "test" {
 		q += ` AND EXISTS (
 			SELECT 1 FROM update_release_devices tx
@@ -217,31 +217,31 @@ func (s *Store) resolveUpdate(ctx context.Context, appID int64, fingerprint, cha
 }
 
 // ResolveUpdateRelease 测试频道按设备码命中优先；否则落到最新正式版本。
-func (s *Store) ResolveUpdateRelease(ctx context.Context, appID int64, fingerprint string) (UpdateRelease, error) {
+func (s *Store) ResolveUpdateRelease(ctx context.Context, appID int64, fingerprint, component string) (UpdateRelease, error) {
 	if fingerprint != "" {
-		if r, err := s.resolveUpdate(ctx, appID, fingerprint, "test"); err == nil {
+		if r, err := s.resolveUpdate(ctx, appID, fingerprint, "test", component); err == nil {
 			return r, nil
 		} else if !errors.Is(err, ErrNotFound) {
 			return UpdateRelease{}, err
 		}
 	}
-	return s.resolveUpdate(ctx, appID, fingerprint, "production")
+	return s.resolveUpdate(ctx, appID, fingerprint, "production", component)
 }
 
-func (s *Store) resolveUpdateByID(ctx context.Context, appID, id int64) (UpdateRelease, error) {
+func (s *Store) resolveUpdateByID(ctx context.Context, appID, id int64, component string) (UpdateRelease, error) {
 	r, err := scanUpdateRelease(s.db.QueryRowContext(ctx,
 		`SELECT `+updateReleaseCols+`
 		   FROM update_releases r JOIN update_artifacts a ON a.id = r.artifact_id
 		   LEFT JOIN update_release_devices t ON t.release_id = r.id
-		  WHERE r.id=? AND r.app_id=? AND r.active=1 GROUP BY r.id`, id, appID))
+		  WHERE r.id=? AND r.app_id=? AND r.active=1 AND a.component=? GROUP BY r.id`, id, appID, component))
 	if errors.Is(err, sql.ErrNoRows) {
 		return UpdateRelease{}, ErrNotFound
 	}
 	return r, err
 }
 
-func (s *Store) UpdateReleaseAccessible(ctx context.Context, appID int64, fingerprint string, releaseID int64) (UpdateRelease, error) {
-	r, err := s.resolveUpdateByID(ctx, appID, releaseID)
+func (s *Store) UpdateReleaseAccessible(ctx context.Context, appID int64, fingerprint string, releaseID int64, component string) (UpdateRelease, error) {
+	r, err := s.resolveUpdateByID(ctx, appID, releaseID, component)
 	if err != nil {
 		return UpdateRelease{}, err
 	}
@@ -268,6 +268,67 @@ func (s *Store) SetUpdateReleaseActive(ctx context.Context, appID, id int64, act
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// DeleteUpdateRelease 永久删除停用发布；仍被启用发布复用时拒绝，最后一条引用
+// 删除后才清理 artifact 并返回本地文件名。
+func (s *Store) DeleteUpdateRelease(ctx context.Context, appID, id int64) (string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var artifactID, active int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT artifact_id, active FROM update_releases WHERE id=? AND app_id=?`,
+		id, appID).Scan(&artifactID, &active); errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	} else if err != nil {
+		return "", err
+	}
+	if active != 0 {
+		return "", ErrConflict
+	}
+	var active_shared int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM update_releases
+		  WHERE artifact_id=? AND id<>? AND active<>0`,
+		artifactID, id).Scan(&active_shared); err != nil {
+		return "", err
+	}
+	if active_shared > 0 {
+		return "", ErrConflict
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM update_release_devices WHERE release_id=?`, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM update_releases WHERE id=? AND app_id=?`, id, appID); err != nil {
+		return "", err
+	}
+	var remaining int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM update_releases WHERE artifact_id=?`,
+		artifactID).Scan(&remaining); err != nil {
+		return "", err
+	}
+	var storageName string
+	if remaining == 0 {
+		if err := tx.QueryRowContext(ctx,
+			`SELECT storage_name FROM update_artifacts WHERE id=?`,
+			artifactID).Scan(&storageName); err != nil {
+			return "", err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM update_artifacts WHERE id=?`, artifactID); err != nil {
+			return "", err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return storageName, nil
 }
 
 // UpdateUpdateRelease 只修改策略与测试设备，不改安装包、版本号、频道和摘要。

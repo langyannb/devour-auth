@@ -40,7 +40,7 @@ func (s *Server) resolveClientUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	release, err := s.st.ResolveUpdateRelease(r.Context(), card.AppID, device.Fingerprint)
+	release, err := s.st.ResolveUpdateRelease(r.Context(), card.AppID, device.Fingerprint, "plugin")
 	if errors.Is(err, store.ErrNotFound) {
 		writeData(w, map[string]any{"release": nil})
 		return
@@ -63,7 +63,7 @@ func (s *Server) downloadClientUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	release, err := s.st.UpdateReleaseAccessible(r.Context(), card.AppID,
-		device.Fingerprint, id)
+		device.Fingerprint, id, "plugin")
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, CodeBadInput, "更新包不存在或当前账号无权下载")
 		return

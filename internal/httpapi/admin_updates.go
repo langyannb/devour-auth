@@ -28,7 +28,8 @@ func updateReleaseJSON(r store.UpdateRelease) map[string]any {
 	}
 	return map[string]any{
 		"id": r.ID, "app_id": r.AppID, "artifact_id": r.ArtifactID,
-		"channel": r.Channel, "version": r.Version, "notes": r.Notes,
+		"component": r.Artifact.Component,
+		"channel":   r.Channel, "version": r.Version, "notes": r.Notes,
 		"min_host_version": r.MinHostVersion, "required": r.Required,
 		"active": r.Active, "target_fingerprints": targets,
 		"file_name": r.Artifact.FileName, "file_size": r.Artifact.SizeBytes,
@@ -219,7 +220,7 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch name {
-		case "channel", "version", "notes", "min_host_version", "required", "targets":
+		case "component", "channel", "version", "notes", "min_host_version", "required", "targets":
 			fields[name] = strings.TrimSpace(string(value))
 		}
 	}
@@ -231,6 +232,14 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	channel := fields["channel"]
 	if channel != "test" && channel != "production" {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, "channel 需为 test 或 production")
+		return
+	}
+	component := fields["component"]
+	if component == "" {
+		component = "body"
+	}
+	if component != "body" && component != "plugin" {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "component 需为 body 或 plugin")
 		return
 	}
 	version := fields["version"]
@@ -267,7 +276,7 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	now := s.now().Unix()
 	admin := adminFrom(r).Admin
 	artifact := store.UpdateArtifact{
-		AppID: app.ID, Component: "plugin", FileName: originalName,
+		AppID: app.ID, Component: component, FileName: originalName,
 		StorageName: storageName, SizeBytes: size, SHA256: digest,
 		CreatedBy: admin.ID, CreatedAt: now,
 	}
@@ -291,7 +300,7 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	release.TargetFingerprints = targets
 	_ = s.writeAudit(r.Context(), adminFrom(r), "update_release.create",
 		fmt.Sprintf("update_release:%d", releaseID), "", jsonOf(map[string]any{
-			"channel": channel, "version": version, "sha256": digest,
+			"component": component, "channel": channel, "version": version, "sha256": digest,
 			"size": size, "target_count": len(targets),
 		}), clientIP(r))
 	writeData(w, updateReleaseJSON(release))
@@ -449,4 +458,40 @@ func (s *Server) listUpdateTargets(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeData(w, out)
+}
+
+func (s *Server) deleteUpdateRelease(w http.ResponseWriter, r *http.Request) {
+	app, err := s.appFromQuery(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "应用不存在")
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "id 不合法")
+		return
+	}
+	storageName, err := s.st.DeleteUpdateRelease(r.Context(), app.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, CodeBadInput, "热更新发布不存在")
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, CodeBadInput, "启用中的包仍被其他发布复用，不能删除")
+		return
+	}
+	if err != nil {
+		internalErr(w, s.log, "删除热更新发布失败", err)
+		return
+	}
+	if storageName != "" {
+		path := filepath.Join(s.updateDir, filepath.Base(storageName))
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			internalErr(w, s.log, "删除热更新包文件失败", err)
+			return
+		}
+	}
+	_ = s.writeAudit(r.Context(), adminFrom(r), "update_release.delete",
+		fmt.Sprintf("update_release:%d", id), "", `{}`, clientIP(r))
+	writeData(w, map[string]any{"id": id, "deleted": true})
 }

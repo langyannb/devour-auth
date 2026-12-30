@@ -19,11 +19,15 @@ func minimalArm64ELF() []byte {
 }
 
 func uploadUpdate(t *testing.T, e env, client *http.Client, csrf, channel, version, targets string, data []byte) (int, string) {
+	return uploadUpdateComponent(t, e, client, csrf, "plugin", channel, version, targets, data)
+}
+
+func uploadUpdateComponent(t *testing.T, e env, client *http.Client, csrf, component, channel, version, targets string, data []byte) (int, string) {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	for key, value := range map[string]string{
-		"channel": channel, "version": version, "notes": "test release",
+		"component": component, "channel": channel, "version": version, "notes": "test release",
 		"min_host_version": "1.0.0", "required": "0", "targets": targets,
 	} {
 		if err := w.WriteField(key, value); err != nil {
@@ -122,6 +126,9 @@ func TestHotUpdateDeviceTargetEditingAndDownloadAccess(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("上传正式包失败: %d %s", code, body)
 	}
+	prodReleaseID := dataOf[struct {
+		ID int64 `json:"id"`
+	}](t, body).ID
 
 	if id, channel, version := resolvedRelease(t, e, tokenHot); id != testReleaseID ||
 		channel != "test" || version != "1.1.0" {
@@ -188,6 +195,9 @@ func TestHotUpdateDeviceTargetEditingAndDownloadAccess(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("提升正式失败: %d %s", code, body)
 	}
+	promotedReleaseID := dataOf[struct {
+		ID int64 `json:"id"`
+	}](t, body).ID
 	var releases int
 	if err := e.st.DB().QueryRow(
 		`SELECT COUNT(*) FROM update_releases WHERE channel='production'`).Scan(&releases); err != nil {
@@ -195,6 +205,47 @@ func TestHotUpdateDeviceTargetEditingAndDownloadAccess(t *testing.T) {
 	}
 	if releases != 2 {
 		t.Fatalf("正式发布记录应为 2，得到 %d", releases)
+	}
+
+	// 停用且未共享的包可永久删除；测试包已被正式记录复用，不能删。
+	code, body = e.do(t, admin, http.MethodPost,
+		fmt.Sprintf("/admin/api/update-releases/%d/toggle?app_id=1", prodReleaseID), csrf, "1.2.3.4",
+		`{"active":false}`)
+	if code != http.StatusOK {
+		t.Fatalf("停用待删包失败: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodDelete,
+		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", prodReleaseID), csrf, "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("删除无用包失败: %d %s", code, body)
+	}
+	code, _ = e.do(t, admin, http.MethodDelete,
+		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", testReleaseID), csrf, "1.2.3.4", "")
+	if code != http.StatusConflict {
+		t.Fatalf("共享测试包应禁止删除，得到 %d", code)
+	}
+	// 两条共享记录都停用后，先删一条只删记录；删最后一条时才清理共享文件。
+	code, body = e.do(t, admin, http.MethodPost,
+		fmt.Sprintf("/admin/api/update-releases/%d/toggle?app_id=1", testReleaseID), csrf, "1.2.3.4",
+		`{"active":false}`)
+	if code != http.StatusOK {
+		t.Fatalf("停用共享测试包失败: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodPost,
+		fmt.Sprintf("/admin/api/update-releases/%d/toggle?app_id=1", promotedReleaseID), csrf, "1.2.3.4",
+		`{"active":false}`)
+	if code != http.StatusOK {
+		t.Fatalf("停用共享正式包失败: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodDelete,
+		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", testReleaseID), csrf, "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("第一条共享停用记录应可删除: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodDelete,
+		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", promotedReleaseID), csrf, "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("最后一条共享停用记录应可删除: %d %s", code, body)
 	}
 }
 
@@ -204,5 +255,57 @@ func TestHotUpdateRejectsInvalidArtifact(t *testing.T) {
 	code, body := uploadUpdate(t, e, admin, csrf, "production", "1.0.0", "", []byte("not elf"))
 	if code != http.StatusBadRequest || !strings.Contains(body, "安装包") {
 		t.Fatalf("无效 ELF 应被拒绝: %d %s", code, body)
+	}
+}
+
+func TestBodyUpdateByDeviceHeader(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	kami := quickCard(t, e, admin, csrf)
+	_ = clientLoginToken(t, e, kami, "FP-BODY-DEVICE-1", "nonce-body-update-0001")
+	elf := minimalArm64ELF()
+	code, body := uploadUpdateComponent(t, e, admin, csrf, "body", "test", "3.0.0",
+		"FP-BODY-DEVICE-1", elf)
+	if code != http.StatusOK {
+		t.Fatalf("上传本体测试包失败: %d %s", code, body)
+	}
+	releaseID := dataOf[struct {
+		ID int64 `json:"id"`
+	}](t, body).ID
+
+	request := func(path, device string) (int, string) {
+		req, err := http.NewRequest(http.MethodGet, e.ts.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Devour-Device", device)
+		req.Header.Set("X-Forwarded-For", "8.8.8.8")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(data)
+	}
+	code, body = request("/v1/body/resolve?app=devour", "FP-BODY-DEVICE-1")
+	if code != http.StatusOK {
+		t.Fatalf("解析本体更新失败: %d %s", code, body)
+	}
+	gotID := dataOf[struct {
+		Release struct {
+			ID int64 `json:"id"`
+		} `json:"release"`
+	}](t, body).Release.ID
+	if gotID != releaseID {
+		t.Fatalf("本体更新 id=%d want %d", gotID, releaseID)
+	}
+	code, body = request(fmt.Sprintf("/v1/body/%d/artifact?app=devour", releaseID), "FP-BODY-DEVICE-1")
+	if code != http.StatusOK || !bytes.Equal([]byte(body), elf) {
+		t.Fatalf("下载本体测试包失败: %d", code)
+	}
+	code, _ = request(fmt.Sprintf("/v1/body/%d/artifact?app=devour", releaseID), "FP-OTHER-DEVICE")
+	if code != http.StatusNotFound {
+		t.Fatalf("非目标设备下载本体应 404，得到 %d", code)
 	}
 }

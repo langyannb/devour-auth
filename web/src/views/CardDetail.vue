@@ -113,6 +113,20 @@ async function act(action: string) {
   }
 }
 
+async function deleteCard() {
+  if (!window.confirm('永久删除这张卡密？绑定设备、会话、日志和用量也会一起删除，不可恢复。')) return
+  busy.value = true
+  err.value = ''
+  try {
+    await api.delete(`/admin/api/cards/${id}`)
+    await router.push('/cards')
+  } catch (e) {
+    err.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
 async function toggleVerifyDevice() {
   busy.value = true
   err.value = ''
@@ -256,7 +270,7 @@ onMounted(load)
         <n-button size="small" :loading="busy" @click="act('reset-rebind')">重置换绑次数</n-button>
         <n-button size="small" type="error" :loading="busy" @click="act('ban')">封禁</n-button>
         <n-button size="small" :loading="busy" @click="act('unban')">解封</n-button>
-        <n-button size="small" type="warning" :loading="busy" @click="act('recycle')">回收</n-button>
+        <n-button size="small" type="error" :loading="busy" @click="deleteCard">删除卡密</n-button>
       </n-space>
     </n-card>
 

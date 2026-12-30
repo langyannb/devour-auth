@@ -112,11 +112,11 @@ systemctl enable --now devour-authd
 ### 2.5 初始管理员
 
 ```bash
-sudo -u devour /opt/devour-auth/devour-authd init-admin
-# 输出一次性密码与 TOTP 秘钥（otpauth 链接），保存后关闭终端
+printf '%s\n' '新密码' | \
+  sudo -u devour /opt/devour-auth/devour-authd init-admin
 ```
 
-不要设置默认密码，不要写进仓库或文档。
+密码至少 12 位，直接从 stdin 读取；后台不生成随机密码、TOTP 或恢复码。
 
 ### 2.5.1 改管理员账号
 
@@ -172,7 +172,9 @@ make deploy HOST=root@43.248.184.131
 
 热更新包默认写入数据库同目录的 `updates/`。生产可用
 `DEVOUR_UPDATE_DIR=/data/devour-auth/updates` 放到独立数据卷；目录权限 `0700`。
-升级前备份数据库即可保留发布记录，包文件与二进制分开备份，停用发布不会物理删除文件。
+升级前备份数据库即可保留发布记录，包文件与二进制分开备份。后台删除停用的热更新
+发布会同步删除本地文件；启用中的发布或被其他发布复用的文件不能删除。反向代理给
+验证后台的单请求上限至少放到 70 MB，否则 43 MB 左右的大本体上传会返回 413。
 
 **不做自动 CD。** 只有本地验证通过才手动部署。
 
@@ -269,10 +271,9 @@ sudo -u devour env DEVOUR_DB=/var/lib/devour/app.db \
 |---|---|---|
 | 离线票据 Ed25519 | 生成新钥，旧钥保留 7 天双签 | 无感 |
 | 开放 API secret | 后台轮换，旧钥保留 24 小时 | 调用方需更新 |
-| 管理员 TOTP | 后台重置，重新扫码 | 该账号需重新绑定 |
 | 数据库备份 GPG | 新收件人 + 重新加密历史备份 | 无 |
 
-轮换全部写审计，需要 reauth。
+轮换全部写审计；后台不做 TOTP、恢复码或敏感操作二次验证。
 
 ## 8. 常见故障
 
@@ -296,13 +297,13 @@ make test       # go test ./... + 前端 vue-tsc
 
 本地全部走 HTTP，不需要域名或证书。重置环境：`rm -rf data/`。
 
-管理员（随机密码 + TOTP 秘钥只打印一次）：
+管理员（密码直接从 stdin 输入，不生成随机密码）：
 
 ```bash
 make dev-init          # 等价于 go run ./cmd/devour-authd init-admin
 ```
 
-`make dev-init` 后按输出把 TOTP 秘钥导入验证器（或手动算码），登录时填 6 位动态码。
+`make dev-init` 会读取密码；登录时只填用户名和密码，不要求动态码或恢复码。
 
 ### 用 Server Browser 看前端
 

@@ -77,6 +77,13 @@ func TestClientLogUploadAndAdminAccounts(t *testing.T) {
 	if login.AccessToken == "" {
 		t.Fatalf("没有 access_token: %s", body)
 	}
+	var cardStatus string
+	if err := e.st.DB().QueryRow(`SELECT status FROM cards ORDER BY id DESC LIMIT 1`).Scan(&cardStatus); err != nil {
+		t.Fatal(err)
+	}
+	if cardStatus != "active" {
+		t.Fatalf("卡密首次登录后状态应为 active，得到 %s", cardStatus)
+	}
 
 	// 未带令牌被拒绝
 	if code, _ := doBearer(t, e.ts.URL, http.MethodPost, "/v1/logs", "", `{"session":"s1","seq":0,"text":"x"}`); code != http.StatusUnauthorized {

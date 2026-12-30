@@ -72,24 +72,24 @@ func TestBulkCardTimeAndRecycle(t *testing.T) {
 		t.Fatalf("扣光后应过期，得到 %s %d", status, expire)
 	}
 
-	// 清理已过期：卡 1 + 卡 2
+	// 删除已过期：卡 1 + 卡 2
 	code, body = e.do(t, c, http.MethodPost, "/admin/api/cards/bulk?app_id=1", csrf, "7.1.1.1",
-		`{"scope":"expired","action":"recycle"}`)
+		`{"scope":"expired","action":"delete"}`)
 	if code != http.StatusOK || !strings.Contains(body, `"affected":2`) {
 		t.Fatalf("清理失败: %d %s", code, body)
 	}
-	var recycled int
-	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM cards WHERE status='recycled'`).Scan(&recycled); err != nil {
+	var remaining int
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM cards WHERE id IN (?,?)`, ids[0], ids[1]).Scan(&remaining); err != nil {
 		t.Fatal(err)
 	}
-	if recycled != 2 {
-		t.Fatalf("回收数 = %d want 2", recycled)
+	if remaining != 0 {
+		t.Fatalf("删除后剩余卡数 = %d want 0", remaining)
 	}
 	var action string
 	if err := e.st.DB().QueryRow(`SELECT action FROM audit_log ORDER BY id DESC LIMIT 1`).Scan(&action); err != nil {
 		t.Fatal(err)
 	}
-	if action != "card.bulk_recycle" {
+	if action != "card.bulk_delete" {
 		t.Fatalf("审计 = %s", action)
 	}
 }
