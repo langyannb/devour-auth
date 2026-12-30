@@ -10,7 +10,7 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 
 - 协议从零设计，不依赖、不兼容任何现有验证平台。
 - 全新数据库，不导入任何历史数据。
-- 客户端只与 `http://43.248.184.131:6760` 通信（IP 直连，无域名）。
+- 客户端只与 `https://43.248.184.131:6760` 通信（IP 证书）。
 
 服务的三种角色：运营方（管理端）、代理（代理端）、终端用户（卡密 + 查卡页）。
 
@@ -19,8 +19,7 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 ### 目标
 
 - 服务端权威：授权、设备绑定、吊销、额度全部由服务端判定。
-- 链路：当前部署为 IP + 端口直连 HTTP（6760），无 TLS；令牌为不透明随机串，库里只存哈希。
-  若要在公网长期暴露，可在前面加一层 TLS 反代（服务端按 `X-Forwarded-Proto` 自动用 Secure cookie）。
+- 链路：公开入口为 nginx 的 HTTPS 6760，终止 TLS 后反代到本机后端；令牌为不透明随机串，库里只存哈希。
 - 可运营：卡密、设备、在线、代理、账单、权限、版本、公告、对接，一套后台管完。
 - 可审计：所有管理操作写入哈希链，改不了、改了能发现。
 - 可本地开发：全部功能在本地 SQLite + HTTP 跑通，服务器只负责进程守护。
@@ -51,8 +50,8 @@ Devour Auth 是一套自建的软件授权与卡密验证系统：服务端、�
 
 ```
                 ┌──────────────────────────────┐
-  浏览器 ─HTTP─▶│ devour-authd 0.0.0.0:6760    │
-                │  （同源，无 nginx / TLS）      │
+  浏览器 ─HTTPS─▶ nginx :6760 ─HTTP─▶ devour-authd 127.0.0.1:16760 │
+                │  （同源，TLS 终止与反代）       │
                 └──────────────┬───────────────┘
                                │
                 ┌──────────────▼───────────────┐
@@ -543,7 +542,7 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 
 ## 12. 认证协议
 
-所有接口 JSON。当前经 `http://43.248.184.131:6760` 直连（如需 TLS 自加反代）。统一错误：
+所有接口 JSON。当前经 `https://43.248.184.131:6760` 由 nginx 提供 TLS。统一错误：
 
 ```json
 { "ok": false, "code": "CARD_EXPIRED", "message": "卡密已到期", "server_time": 1795709714 }
@@ -728,10 +727,9 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 
 ### 16.5 网络
 
-- 当前：`0.0.0.0:6760` 直连 HTTP，无 HSTS / TLS；原先由 nginx 加的 `X-Frame-Options` / CSP
-  等响应头也随 nginx 一并去掉，如需保留在反代层补回。
+- 公开入口由 nginx 提供 TLS，并向本机后端转发 `X-Forwarded-Proto: https`；cookie 使用 `__Host-` + Secure。
 - 三端同源，管理端与代理端靠路径和独立 cookie 名隔离；同一份二进制按 `/admin/*`、`/agent/*` 路由。
-- 若要恢复 TLS，在前端加反代并转发 `X-Forwarded-Proto: https`，cookie 会自动切回 `__Host-` + Secure。
+- `X-Frame-Options` / CSP 等响应头需要在 nginx 层配置。
 
 ### 16.6 边界
 
@@ -743,7 +741,7 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 
 见 `docs/runbook.md`。要点：
 
-- 地址 `http://43.248.184.131:6760` 直连，systemd 守护，二进制 + SQLite。
+- 公开地址 `https://43.248.184.131:6760` 由 nginx TLS 反代，后端由 systemd 守护，采用二进制 + SQLite。
 - 每小时 `.backup` + GPG，保留 14 天。
 - 健康检查 `GET /healthz`。
 - 部署由本地脚本执行，CI 只做校验，不做 CD。
