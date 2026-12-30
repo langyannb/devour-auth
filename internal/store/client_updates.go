@@ -270,65 +270,72 @@ func (s *Store) SetUpdateReleaseActive(ctx context.Context, appID, id int64, act
 	return n > 0, err
 }
 
-// DeleteUpdateRelease 永久删除停用发布；仍被启用发布复用时拒绝，最后一条引用
-// 删除后才清理 artifact 并返回本地文件名。
-func (s *Store) DeleteUpdateRelease(ctx context.Context, appID, id int64) (string, error) {
+// DeleteUpdateRelease 永久删除停用发布；仍被启用发布复用时拒绝。最后一条引用
+// 删除前先调用 removeArtifact，文件删除失败则整笔回滚，避免留下孤儿包。
+func (s *Store) DeleteUpdateRelease(ctx context.Context, appID, id int64,
+	removeArtifact func(string) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer tx.Rollback()
 	var artifactID, active int64
 	if err := tx.QueryRowContext(ctx,
 		`SELECT artifact_id, active FROM update_releases WHERE id=? AND app_id=?`,
 		id, appID).Scan(&artifactID, &active); errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return ErrNotFound
 	} else if err != nil {
-		return "", err
+		return err
 	}
 	if active != 0 {
-		return "", ErrConflict
+		return ErrConflict
 	}
 	var active_shared int64
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM update_releases
 		  WHERE artifact_id=? AND id<>? AND active<>0`,
 		artifactID, id).Scan(&active_shared); err != nil {
-		return "", err
+		return err
 	}
 	if active_shared > 0 {
-		return "", ErrConflict
+		return ErrConflict
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM update_release_devices WHERE release_id=?`, id); err != nil {
-		return "", err
+		return err
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM update_releases WHERE id=? AND app_id=?`, id, appID); err != nil {
-		return "", err
+		return err
 	}
 	var remaining int64
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM update_releases WHERE artifact_id=?`,
 		artifactID).Scan(&remaining); err != nil {
-		return "", err
+		return err
 	}
-	var storageName string
 	if remaining == 0 {
+		var storageName string
 		if err := tx.QueryRowContext(ctx,
 			`SELECT storage_name FROM update_artifacts WHERE id=?`,
 			artifactID).Scan(&storageName); err != nil {
-			return "", err
+			return err
+		}
+		if removeArtifact == nil {
+			return errors.New("删除安装包文件回调为空")
+		}
+		if err := removeArtifact(storageName); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM update_artifacts WHERE id=?`, artifactID); err != nil {
-			return "", err
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return "", err
+		return err
 	}
-	return storageName, nil
+	return nil
 }
 
 // UpdateUpdateRelease 只修改策略与测试设备，不改安装包、版本号、频道和摘要。

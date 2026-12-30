@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -214,6 +216,19 @@ func TestHotUpdateDeviceTargetEditingAndDownloadAccess(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("停用待删包失败: %d %s", code, body)
 	}
+	if err := e.st.DeleteUpdateRelease(context.Background(), 1, prodReleaseID,
+		func(string) error { return errors.New("disk full") }); err == nil {
+		t.Fatal("文件删除失败时数据库删除应回滚")
+	}
+	var stillThere int
+	if err := e.st.DB().QueryRow(
+		`SELECT COUNT(*) FROM update_releases WHERE id=?`, prodReleaseID).
+		Scan(&stillThere); err != nil {
+		t.Fatal(err)
+	}
+	if stillThere != 1 {
+		t.Fatalf("文件删除失败后发布记录不应消失，剩余 %d", stillThere)
+	}
 	code, body = e.do(t, admin, http.MethodDelete,
 		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", prodReleaseID), csrf, "1.2.3.4", "")
 	if code != http.StatusOK {
@@ -255,6 +270,21 @@ func TestHotUpdateRejectsInvalidArtifact(t *testing.T) {
 	code, body := uploadUpdate(t, e, admin, csrf, "production", "1.0.0", "", []byte("not elf"))
 	if code != http.StatusBadRequest || !strings.Contains(body, "安装包") {
 		t.Fatalf("无效 ELF 应被拒绝: %d %s", code, body)
+	}
+}
+
+func TestLegacyUploadDefaultsToPlugin(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	code, body := uploadUpdateComponent(t, e, admin, csrf, "", "production", "1.0.0", "",
+		minimalArm64ELF())
+	if code != http.StatusOK {
+		t.Fatalf("旧上传请求应成功: %d %s", code, body)
+	}
+	if component := dataOf[struct {
+		Component string `json:"component"`
+	}](t, body).Component; component != "plugin" {
+		t.Fatalf("缺省 component 应为 plugin，得到 %q", component)
 	}
 }
 

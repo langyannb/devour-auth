@@ -236,7 +236,8 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	component := fields["component"]
 	if component == "" {
-		component = "body"
+		// 兼容旧上传脚本和旧前端：既有语义缺省是 plugin，新本体必须显式传 body。
+		component = "plugin"
 	}
 	if component != "body" && component != "plugin" {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, "component 需为 body 或 plugin")
@@ -471,7 +472,17 @@ func (s *Server) deleteUpdateRelease(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, "id 不合法")
 		return
 	}
-	storageName, err := s.st.DeleteUpdateRelease(r.Context(), app.ID, id)
+	removeArtifact := func(storageName string) error {
+		if storageName == "" || filepath.Base(storageName) != storageName {
+			return fmt.Errorf("更新包文件路径非法")
+		}
+		path := filepath.Join(s.updateDir, storageName)
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("删除更新包文件: %w", err)
+		}
+		return nil
+	}
+	err = s.st.DeleteUpdateRelease(r.Context(), app.ID, id, removeArtifact)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, CodeBadInput, "热更新发布不存在")
 		return
@@ -483,13 +494,6 @@ func (s *Server) deleteUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		internalErr(w, s.log, "删除热更新发布失败", err)
 		return
-	}
-	if storageName != "" {
-		path := filepath.Join(s.updateDir, filepath.Base(storageName))
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			internalErr(w, s.log, "删除热更新包文件失败", err)
-			return
-		}
 	}
 	_ = s.writeAudit(r.Context(), adminFrom(r), "update_release.delete",
 		fmt.Sprintf("update_release:%d", id), "", `{}`, clientIP(r))

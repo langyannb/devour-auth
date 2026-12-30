@@ -167,6 +167,11 @@ func TestOperatorCannotAdminOnlyRoutes(t *testing.T) {
 	if code != http.StatusForbidden {
 		t.Fatalf("operator 改策略应 403，得到 %d %s", code, body)
 	}
+	code, body = e.do(t, c, http.MethodPost, "/admin/api/cards/batch?app_id=1", csrf, "2.2.2.2",
+		`{"ids":[1],"action":"delete"}`)
+	if code != http.StatusForbidden {
+		t.Fatalf("operator 批量删卡应 403，得到 %d %s", code, body)
+	}
 	// 只读接口允许
 	if code, _ := e.do(t, c, http.MethodGet, "/admin/api/cards", "", "2.2.2.2", ""); code != http.StatusOK {
 		t.Fatalf("operator 查卡应 200，得到 %d", code)

@@ -98,3 +98,43 @@ func execSQL(e env, q string, args ...any) error {
 	_, err := e.st.DB().Exec(fmt.Sprint(q), args...)
 	return err
 }
+
+func TestDeleteCardPurgesEventsAndDeviceData(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	kami := quickCard(t, e, admin, csrf)
+	_ = clientLoginToken(t, e, kami, "FP-DELETE-CARD-1", "nonce-delete-card-0001")
+
+	var cardID, deviceID int64
+	if err := e.st.DB().QueryRow(`SELECT id FROM cards WHERE kami=?`, kami).Scan(&cardID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.DB().QueryRow(`SELECT id FROM devices WHERE card_id=?`, cardID).Scan(&deviceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().Exec(
+		`INSERT INTO events(ts, kind, card_id, device_id, detail) VALUES(unixepoch(), 'delete_test', ?, ?, '{}')`,
+		cardID, deviceID); err != nil {
+		t.Fatal(err)
+	}
+
+	code, body := e.do(t, admin, http.MethodDelete,
+		fmt.Sprintf("/admin/api/cards/%d?app_id=1", cardID), csrf, "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("删除卡密失败: %d %s", code, body)
+	}
+	for _, table := range []string{"cards", "devices", "sessions", "events"} {
+		var count int
+		column := "card_id"
+		if table == "cards" {
+			column = "id"
+		}
+		if err := e.st.DB().QueryRow(
+			`SELECT COUNT(*) FROM `+table+` WHERE `+column+`=?`, cardID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Fatalf("%s 仍残留 %d 条", table, count)
+		}
+	}
+}

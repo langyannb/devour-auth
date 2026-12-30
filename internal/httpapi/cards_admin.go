@@ -92,6 +92,10 @@ func (s *Server) batchCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := adminFrom(r)
+	if req.Action == "delete" && c.Admin.Role != "admin" {
+		writeErr(w, http.StatusForbidden, CodeUnauthorized, "权限不足")
+		return
+	}
 	ch := func(action string) card.StatusChange {
 		return card.StatusChange{
 			Action: action,

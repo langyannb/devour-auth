@@ -178,6 +178,7 @@ func deleteCardRowsTx(ctx context.Context, tx *sql.Tx, id int64) error {
 	for _, query := range []string{
 		`DELETE FROM client_log_chunks WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
 		`DELETE FROM client_profiles WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
+		`DELETE FROM events WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
 	} {
 		if _, err := tx.ExecContext(ctx, query, id, id); err != nil {
 			return err
