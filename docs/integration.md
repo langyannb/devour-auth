@@ -261,6 +261,38 @@ curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:676
 - 管理端通过 `GET /admin/api/users`（`q` 匹配球球名/球球号/卡密/设备码）、
   `GET /admin/api/users/{device_id}/logs`、`GET /admin/api/users/{device_id}/logs/{session}` 查看。
 
+### 3.10 原生插件热更新
+
+两个接口都需要客户端 Bearer access；服务端用当前卡密所属客户档案判断测试资格。
+
+```http
+GET /v1/updates/resolve?host_version=1.0.0
+GET /v1/updates/{release_id}/artifact
+```
+
+解析成功且无可用版本时返回 `"release": null`；有版本时返回：
+
+```json
+{
+  "id": 12,
+  "channel": "test",
+  "version": "1.2.0",
+  "notes": "测试追踪稳定性",
+  "min_host_version": "1.0.0",
+  "sha256": "64位小写hex",
+  "file_size": 8192,
+  "required": false
+}
+```
+
+- 目标客户档案命中启用的测试发布时优先返回测试包；否则返回最新启用的正式包。
+- 下载接口再次校验权限，并返回 `application/octet-stream`；响应头
+  `X-Devour-Sha256` 同时携带摘要。
+- 客户端必须限制大小为声明的 `file_size`、核对 SHA-256，并把 `.part` 文件原子改名；
+  摘要或大小不符时删除临时文件，不能覆盖当前可用插件。
+- `min_host_version` 高于客户端版本时不能安装。测试包提升为正式会在后台生成独立
+  `production` 发布记录，不修改原测试记录。
+
 ---
 
 ## 4. 错误码（只看 code）

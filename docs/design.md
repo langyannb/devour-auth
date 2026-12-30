@@ -614,6 +614,21 @@ RATE_LIMITED / MAINTENANCE / INTERNAL`。
 
 `GET /v1/meta`：公告、最新版本、强更标记、远程变量、维护开关。免登录。
 
+### 原生插件热更新
+
+- 热更新的稳定主体是 `client_accounts` 客户档案，不是卡密、设备码、球球号或管理员用户名。
+  卡密和设备都是可替换凭据；迁移卡密到已存在档案时，测试资格保持不动。
+- 现有卡迁移时各生成一个临时档案；后台「客户档案」可新建、改名并把新卡迁入旧档案。
+- 文件只存服务器本地 `DEVOUR_UPDATE_DIR`，默认在数据库同目录的 `updates/`；不上传对象存储。
+  数据库只存文件摘要、大小、版本和发布关系。测试包提升到正式时复用同一文件。
+- `update_releases.channel` 只有 `test`、`production`。测试记录通过
+  `update_release_targets` 指定客户档案，正式记录面向应用全部有效会话。
+- 解析顺序是「命中的测试发布优先，否则最新启用的正式发布」。下载仍用 Bearer access，
+  测试包只有目标档案能取到，不能靠隐藏 URL 控权限。
+- 客户端仅接受 ARM64 ELF，下载后核对服务端下发的大小和 SHA-256；插件通过固定 ABI 的
+  `DevourPlugin_*` 导出加载。新包在独立 `RTLD_LOCAL` 句柄中完成初始化和 ABI 校验后，
+  调用旧插件 `Shutdown` 并立即切换；旧句柄保留到进程退出，避免卸载仍在执行的代码。
+
 ### 离线票据
 
 服务端用 Ed25519 签发：
@@ -744,6 +759,7 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 见 `docs/runbook.md`。要点：
 
 - 地址 `http://43.248.184.131:6760` 直连，systemd 守护，二进制 + SQLite。
+- 热更新包默认存数据库同目录的 `updates/`，用 `DEVOUR_UPDATE_DIR` 可单独迁移到容量更大的卷。
 - 每小时 `.backup` + GPG，保留 14 天。
 - 健康检查 `GET /healthz`。
 - 部署由本地脚本执行，CI 只做校验，不做 CD。

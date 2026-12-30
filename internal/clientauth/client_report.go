@@ -8,6 +8,19 @@ import (
 	"github.com/langyannb/devour-auth/internal/store"
 )
 
+// SessionCard 返回 access 令牌对应的客户端会话与卡密，供下载校验和资料上报共用。
+func (s *Service) SessionCard(ctx context.Context, accessToken string) (store.ClientSession, store.Card, error) {
+	if strings.TrimSpace(accessToken) == "" {
+		return store.ClientSession{}, store.Card{}, apierr.New(apierr.Unauthorized, "缺少访问令牌")
+	}
+	tx, err := s.st.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return store.ClientSession{}, store.Card{}, err
+	}
+	defer tx.Rollback()
+	return s.sessionCardTx(ctx, tx, accessToken, s.now().Unix())
+}
+
 const (
 	// MaxLogTextBytes 单块日志上限；客户端按整行切成 ≤32KB 上传。
 	MaxLogTextBytes = 48 << 10

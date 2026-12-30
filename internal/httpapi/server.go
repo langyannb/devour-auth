@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/agent"
@@ -27,6 +28,7 @@ type Options struct {
 	BackupDir  string
 	DBPath     string
 	ListenAddr string
+	UpdateDir  string
 	Notifier   card.Notifier
 	// CaptchaNew / CaptchaVerify 可选钩子：测试注入用，nil 时走内置图形验证码。
 	CaptchaNew    func() (id, img string)
@@ -50,6 +52,7 @@ type Server struct {
 	backupDir     string
 	dbPath        string
 	listenAddr    string
+	updateDir     string
 	lim           *auth.Limiter
 	openNonces    *auth.Limiter
 	captchaNew    func() (id, img string)
@@ -72,6 +75,10 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 			captchaVerify = verifyFn
 		}
 	}
+	updateDir := opt.UpdateDir
+	if updateDir == "" {
+		updateDir = filepath.Join(filepath.Dir(opt.DBPath), "updates")
+	}
 	return &Server{
 		st:            st,
 		cards:         cardSvc,
@@ -89,6 +96,7 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 		backupDir:     opt.BackupDir,
 		dbPath:        opt.DBPath,
 		listenAddr:    opt.ListenAddr,
+		updateDir:     updateDir,
 		lim:           auth.NewLimiter(),
 		openNonces:    auth.NewLimiter(),
 		captchaNew:    captchaNew,
@@ -175,6 +183,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/api/users/{id}/logs/{session}", s.requireAdmin(s.userLogContent))
 	mux.HandleFunc("GET /admin/api/cards/{id}/devices", s.requireAdmin(s.listCardDevices))
 	mux.HandleFunc("GET /admin/api/cards/{id}/sessions", s.requireAdmin(s.listCardSessions))
+	// 客户档案是热更新资格的稳定主体，卡密和设备的变更不直接改测试资格。
+	mux.HandleFunc("GET /admin/api/client-accounts", s.requireAdmin(s.listClientAccounts))
+	mux.HandleFunc("POST /admin/api/client-accounts", s.requireAdmin(s.requireRole("admin", s.createClientAccount)))
+	mux.HandleFunc("PUT /admin/api/client-accounts/{id}", s.requireAdmin(s.requireRole("admin", s.updateClientAccount)))
+	mux.HandleFunc("POST /admin/api/cards/{id}/client-account", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.bindCardClientAccount))))
 
 	// 代理管理（管理员）
 	mux.HandleFunc("GET /admin/api/agents", s.requireAdmin(s.listAgents))
@@ -237,6 +250,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/notices/{id}/toggle", s.requireAdmin(s.toggleNotice))
 	mux.HandleFunc("GET /admin/api/flags", s.requireAdmin(s.listFlagsAdmin))
 	mux.HandleFunc("PUT /admin/api/flags", s.requireAdmin(s.setFlag))
+	// 原生插件热更新：包存服务器本地磁盘，测试/正式独立记录。
+	mux.HandleFunc("GET /admin/api/update-releases", s.requireAdmin(s.listUpdateReleases))
+	mux.HandleFunc("POST /admin/api/update-releases", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.uploadUpdateRelease))))
+	mux.HandleFunc("POST /admin/api/update-releases/{id}/toggle", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.toggleUpdateRelease))))
+	mux.HandleFunc("POST /admin/api/update-releases/{id}/promote", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.promoteUpdateRelease))))
 
 	// 客户端元信息与离线票据
 	mux.HandleFunc("GET /v1/meta", s.meta)
@@ -272,6 +290,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/consume", s.clientConsume)
 	mux.HandleFunc("POST /v1/pause", s.clientPause)
 	mux.HandleFunc("POST /v1/logs", s.clientLogs)
+	mux.HandleFunc("GET /v1/updates/resolve", s.resolveClientUpdate)
+	mux.HandleFunc("GET /v1/updates/{id}/artifact", s.downloadClientUpdate)
 
 	mux.HandleFunc("GET /v1/query/captcha", s.queryCaptcha)
 	mux.HandleFunc("POST /v1/query", s.clientQuery)

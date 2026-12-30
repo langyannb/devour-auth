@@ -68,6 +68,7 @@ const fullMenu = computed<MenuOption[]>(() => [
     label: '运维',
     children: [
       { label: '运营', key: '/ops' },
+      { label: '热更新', key: '/updates' },
       { label: '日志', key: '/events' },
       { label: '审计', key: '/audit' },
       { label: '安全', key: '/security' },
@@ -78,6 +79,7 @@ const fullMenu = computed<MenuOption[]>(() => [
     key: 'g-system',
     label: '系统',
     children: [
+      { label: '客户档案', key: '/client-accounts' },
       { label: '账号', key: '/accounts' },
       { label: '设置', key: '/settings' },
     ],

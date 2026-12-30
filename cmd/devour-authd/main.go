@@ -79,6 +79,9 @@ func run() error {
 			return err
 		}
 	}
+	if err := os.MkdirAll(cfg.UpdateDir, 0o700); err != nil {
+		return err
+	}
 
 	st, err := store.Open(ctx, cfg.DBPath)
 	if err != nil {
@@ -114,6 +117,7 @@ func run() error {
 			BackupDir:  cfg.BackupDir,
 			DBPath:     cfg.DBPath,
 			ListenAddr: cfg.ListenAddr,
+			UpdateDir:  cfg.UpdateDir,
 			Notifier:   webhook.New(st, log),
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

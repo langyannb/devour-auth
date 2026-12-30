@@ -170,6 +170,10 @@ make deploy HOST=root@43.248.184.131
 4. 替换、`systemctl restart`。
 5. `curl -fsS http://127.0.0.1:6760/healthz`，失败自动回滚并退出非零。
 
+热更新包默认写入数据库同目录的 `updates/`。生产可用
+`DEVOUR_UPDATE_DIR=/data/devour-auth/updates` 放到独立数据卷；目录权限 `0700`。
+升级前备份数据库即可保留发布记录，包文件与二进制分开备份，停用发布不会物理删除文件。
+
 **不做自动 CD。** 只有本地验证通过才手动部署。
 
 ## 4. 回滚

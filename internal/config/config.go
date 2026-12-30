@@ -1,7 +1,10 @@
 // Package config 从环境变量读取启动配置，只在 main 中调用（AGENTS.md 2.3）。
 package config
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
 
 type Config struct {
 	ListenAddr   string // DEVOUR_LISTEN
@@ -15,12 +18,14 @@ type Config struct {
 	NetHost      string // DEVOUR_NET_HOST，可选；空 = 不按 Host 限制
 	UnbindHost   string // DEVOUR_UNBIND_HOST，可选；空 = 不按 Host 限制
 	BackupDir    string // DEVOUR_BACKUP_DIR，备份目录（安全体检用）
+	UpdateDir    string // DEVOUR_UPDATE_DIR，热更新包本地存储目录
 }
 
 func Load() Config {
+	dbPath := envOr("DEVOUR_DB", "data/app.db")
 	return Config{
 		ListenAddr:   envOr("DEVOUR_LISTEN", "0.0.0.0:6760"),
-		DBPath:       envOr("DEVOUR_DB", "data/app.db"),
+		DBPath:       dbPath,
 		Env:          envOr("DEVOUR_ENV", "dev"),
 		BaseURL:      envOr("DEVOUR_BASE_URL", ""),
 		AdminUser:    envOr("DEVOUR_ADMIN_USER", "admin"),
@@ -30,6 +35,7 @@ func Load() Config {
 		NetHost:      envOr("DEVOUR_NET_HOST", ""),
 		UnbindHost:   envOr("DEVOUR_UNBIND_HOST", ""),
 		BackupDir:    envOr("DEVOUR_BACKUP_DIR", "/var/backups/devour"),
+		UpdateDir:    envOr("DEVOUR_UPDATE_DIR", filepath.Join(filepath.Dir(dbPath), "updates")),
 	}
 }
 

@@ -31,7 +31,8 @@ type env struct {
 func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -64,6 +65,7 @@ func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 		TicketKey: priv,
 		AdminHost: "admin.test",
 		AgentHost: "agent.test",
+		DBPath:    dbPath,
 	}
 	for _, f := range tweak {
 		f(&opt)
