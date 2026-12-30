@@ -40,13 +40,11 @@ type Card struct {
 	BannedAt         sql.NullInt64
 	CreatedAt        int64
 	VerifyDevice     int64 // 0 = 这张卡不校验设备上限
-	ClientAccountID  sql.NullInt64
 }
 
 const cardCols = `id, app_id, kami, policy_id, kind, status, batch_id, agent_id,
   device_limit, expire_at, remain_times, points, remaining_seconds,
-  paused, rebind_used, rebind_at, snapshot_json, COALESCE(note,''), activated_at, banned_at, created_at, verify_device,
-  client_account_id`
+  paused, rebind_used, rebind_at, snapshot_json, COALESCE(note,''), activated_at, banned_at, created_at, verify_device`
 
 func scanCard(sc interface{ Scan(...any) error }) (Card, error) {
 	var c Card
@@ -54,7 +52,6 @@ func scanCard(sc interface{ Scan(...any) error }) (Card, error) {
 		&c.ID, &c.AppID, &c.Kami, &c.PolicyID, &c.Kind, &c.Status, &c.BatchID, &c.AgentID,
 		&c.DeviceLimit, &c.ExpireAt, &c.RemainTimes, &c.Points, &c.RemainingSeconds,
 		&c.Paused, &c.RebindUsed, &c.RebindAt, &c.SnapshotJSON, &c.Note, &c.ActivatedAt, &c.BannedAt, &c.CreatedAt, &c.VerifyDevice,
-		&c.ClientAccountID,
 	)
 	return c, err
 }
@@ -76,31 +73,7 @@ func insertCard(ctx context.Context, ex Executor, c Card) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	accountID := c.ClientAccountID
-	if !accountID.Valid || accountID.Int64 <= 0 {
-		account, err := ex.ExecContext(ctx,
-			`INSERT INTO client_accounts(app_id, label, note, created_at, updated_at)
-			 VALUES(?, '客户-' || ?, '', ?, ?)`,
-			c.AppID, id, c.CreatedAt, c.CreatedAt)
-		if err != nil {
-			return 0, err
-		}
-		accountRowID, err := account.LastInsertId()
-		if err != nil {
-			return 0, err
-		}
-		accountID = sql.NullInt64{Int64: accountRowID, Valid: true}
-	}
-	if _, err := ex.ExecContext(ctx,
-		`UPDATE cards SET client_account_id = ? WHERE id = ?`,
-		accountID.Int64, id); err != nil {
-		return 0, err
-	}
-	return id, nil
+	return res.LastInsertId()
 }
 
 // InsertCard 在给定事务内插入一张卡，供发卡批次使用。

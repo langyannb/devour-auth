@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/langyannb/devour-auth/internal/store"
@@ -23,15 +22,15 @@ const (
 )
 
 func updateReleaseJSON(r store.UpdateRelease) map[string]any {
-	targets := r.TargetIDs
+	targets := r.TargetFingerprints
 	if targets == nil {
-		targets = []int64{}
+		targets = []string{}
 	}
 	return map[string]any{
 		"id": r.ID, "app_id": r.AppID, "artifact_id": r.ArtifactID,
 		"channel": r.Channel, "version": r.Version, "notes": r.Notes,
 		"min_host_version": r.MinHostVersion, "required": r.Required,
-		"active": r.Active, "target_ids": targets,
+		"active": r.Active, "target_fingerprints": targets,
 		"file_name": r.Artifact.FileName, "file_size": r.Artifact.SizeBytes,
 		"sha256": r.Artifact.SHA256, "created_at": r.CreatedAt,
 	}
@@ -69,21 +68,34 @@ func validUpdateVersion(text string) bool {
 	return true
 }
 
-func parseTargetIDs(raw string) ([]int64, error) {
-	seen := map[int64]bool{}
-	var out []int64
+func validDeviceFingerprint(value string) bool {
+	if len(value) < 8 || len(value) > 128 {
+		return false
+	}
+	for _, c := range value {
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+			(c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == ':' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func parseTargetFingerprints(raw string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
 	for _, item := range strings.Split(raw, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
 		}
-		id, err := strconv.ParseInt(item, 10, 64)
-		if err != nil || id <= 0 {
-			return nil, fmt.Errorf("目标客户档案不合法")
+		if !validDeviceFingerprint(item) {
+			return nil, fmt.Errorf("目标设备码不合法")
 		}
-		if !seen[id] {
-			seen[id] = true
-			out = append(out, id)
+		if !seen[item] {
+			seen[item] = true
+			out = append(out, item)
 		}
 	}
 	return out, nil
@@ -235,17 +247,17 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	required := fields["required"] == "1" || strings.EqualFold(fields["required"], "true")
-	targets, err := parseTargetIDs(fields["targets"])
+	targets, err := parseTargetFingerprints(fields["targets"])
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, err.Error())
 		return
 	}
 	if channel == "test" && len(targets) == 0 {
-		writeErr(w, http.StatusBadRequest, CodeBadInput, "测试发布至少指定一个客户档案")
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "测试发布至少指定一个设备码")
 		return
 	}
 	if channel == "production" {
-		targets = nil
+		targets = []string{}
 	}
 	if err := os.Rename(tempPath, finalPath); err != nil {
 		internalErr(w, s.log, "提交安装包文件失败", err)
@@ -267,7 +279,7 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	artifactID, releaseID, err := s.st.CreateUpdateRelease(r.Context(), artifact, release, targets)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusBadRequest, CodeBadInput, "测试目标客户档案不存在或不属于当前应用")
+			writeErr(w, http.StatusBadRequest, CodeBadInput, "测试目标设备码不存在或不属于当前应用")
 			return
 		}
 		internalErr(w, s.log, "创建热更新发布失败", err)
@@ -276,11 +288,11 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	saved = true
 	release.ID, release.ArtifactID = releaseID, artifactID
 	release.Artifact = artifact
-	release.TargetIDs = targets
+	release.TargetFingerprints = targets
 	_ = s.writeAudit(r.Context(), adminFrom(r), "update_release.create",
 		fmt.Sprintf("update_release:%d", releaseID), "", jsonOf(map[string]any{
 			"channel": channel, "version": version, "sha256": digest,
-			"size": size, "targets": targets,
+			"size": size, "target_count": len(targets),
 		}), clientIP(r))
 	writeData(w, updateReleaseJSON(release))
 }
@@ -343,4 +355,98 @@ func (s *Server) promoteUpdateRelease(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("update_release:%d", newID), "",
 		jsonOf(map[string]any{"source_id": id, "channel": "production"}), clientIP(r))
 	writeData(w, map[string]any{"id": newID, "source_id": id, "channel": "production"})
+}
+
+func (s *Server) editUpdateRelease(w http.ResponseWriter, r *http.Request) {
+	app, err := s.appFromQuery(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "应用不存在")
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "id 不合法")
+		return
+	}
+	var req struct {
+		Notes          string   `json:"notes"`
+		MinHostVersion string   `json:"min_host_version"`
+		Required       bool     `json:"required"`
+		Active         bool     `json:"active"`
+		Targets        []string `json:"target_fingerprints"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	req.Notes = strings.TrimSpace(req.Notes)
+	req.MinHostVersion = strings.TrimSpace(req.MinHostVersion)
+	if req.MinHostVersion == "" {
+		req.MinHostVersion = "1.0.0"
+	}
+	if !validUpdateVersion(req.MinHostVersion) {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "最低宿主版本格式不正确")
+		return
+	}
+	targets := []string{}
+	seen := map[string]bool{}
+	for _, target := range req.Targets {
+		target = strings.TrimSpace(target)
+		if !validDeviceFingerprint(target) {
+			writeErr(w, http.StatusBadRequest, CodeBadInput, "目标设备码不合法")
+			return
+		}
+		if !seen[target] {
+			seen[target] = true
+			targets = append(targets, target)
+		}
+	}
+	hit, err := s.st.UpdateUpdateRelease(r.Context(), app.ID, id, req.Notes,
+		req.MinHostVersion, req.Required, req.Active, targets)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, CodeBadInput,
+			"测试发布至少指定一个有效设备，或发布记录不存在")
+		return
+	}
+	if err != nil {
+		internalErr(w, s.log, "编辑热更新发布失败", err)
+		return
+	}
+	if !hit {
+		writeErr(w, http.StatusNotFound, CodeBadInput, "热更新发布不存在")
+		return
+	}
+	_ = s.writeAudit(r.Context(), adminFrom(r), "update_release.update",
+		fmt.Sprintf("update_release:%d", id), "", jsonOf(map[string]any{
+			"notes_changed":    req.Notes != "",
+			"min_host_version": req.MinHostVersion,
+			"required":         req.Required, "active": req.Active,
+			"target_count": len(targets),
+		}), clientIP(r))
+	writeData(w, map[string]any{"id": id, "updated": true})
+}
+
+func (s *Server) listUpdateTargets(w http.ResponseWriter, r *http.Request) {
+	app, err := s.appFromQuery(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "应用不存在")
+		return
+	}
+	targets, err := s.st.ListUpdateTargets(r.Context(), app.ID,
+		r.URL.Query().Get("q"), int(queryInt64(r, "limit")))
+	if err != nil {
+		internalErr(w, s.log, "查询热更新目标设备失败", err)
+		return
+	}
+	out := make([]map[string]any, 0, len(targets))
+	for _, target := range targets {
+		out = append(out, map[string]any{
+			"fingerprint": target.Fingerprint,
+			"game_names":  target.GameNames,
+			"game_ids":    target.GameIDs,
+			"card_ids":    target.CardIDs,
+			"models":      target.Models,
+			"last_seen":   target.LastSeen,
+		})
+	}
+	writeData(w, out)
 }

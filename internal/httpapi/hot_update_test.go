@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -73,35 +71,47 @@ func clientLoginToken(t *testing.T, e env, kami, fingerprint, nonce string) stri
 	}](t, reply).AccessToken
 }
 
-func TestHotUpdateTestTargetAndDownloadAccess(t *testing.T) {
-	e := setup(t)
-	admin, csrf := e.login(t, "admin", "1.2.3.4")
+func quickCard(t *testing.T, e env, admin *http.Client, csrf string) string {
+	t.Helper()
 	if code, body := e.do(t, admin, http.MethodPost, "/admin/api/cards/quick?app_id=1", csrf, "1.2.3.4",
 		`{"kind":"day","qty":1,"multiplier":1,"device_limit":1}`); code != http.StatusOK {
 		t.Fatalf("发卡失败: %d %s", code, body)
 	}
 	var kami string
-	var cardID int64
-	if err := e.st.DB().QueryRow(`SELECT id, kami FROM cards ORDER BY id DESC LIMIT 1`).Scan(&cardID, &kami); err != nil {
+	if err := e.st.DB().QueryRow(`SELECT kami FROM cards ORDER BY id DESC LIMIT 1`).Scan(&kami); err != nil {
 		t.Fatal(err)
 	}
-	code, body := e.do(t, admin, http.MethodPost, "/admin/api/client-accounts?app_id=1", csrf, "1.2.3.4",
-		`{"label":"测试客户","note":"自动化测试"}`)
-	if code != http.StatusOK {
-		t.Fatalf("创建客户档案失败: %d %s", code, body)
-	}
-	targetID := dataOf[struct {
-		ID int64 `json:"id"`
-	}](t, body).ID
-	code, body = e.do(t, admin, http.MethodPost,
-		fmt.Sprintf("/admin/api/cards/%d/client-account?app_id=1", cardID), csrf, "1.2.3.4",
-		fmt.Sprintf(`{"account_id":%d}`, targetID))
-	if code != http.StatusOK {
-		t.Fatalf("卡密关联档案失败: %d %s", code, body)
-	}
+	return kami
+}
 
+func resolvedRelease(t *testing.T, e env, token string) (int64, string, string) {
+	t.Helper()
+	code, body := doBearer(t, e.ts.URL, http.MethodGet,
+		"/v1/updates/resolve?host_version=1.0.0", token, "")
+	if code != http.StatusOK {
+		t.Fatalf("解析更新失败: %d %s", code, body)
+	}
+	release := dataOf[struct {
+		Release *struct {
+			ID      int64  `json:"id"`
+			Channel string `json:"channel"`
+			Version string `json:"version"`
+		} `json:"release"`
+	}](t, body).Release
+	if release == nil {
+		return 0, "", ""
+	}
+	return release.ID, release.Channel, release.Version
+}
+
+func TestHotUpdateDeviceTargetEditingAndDownloadAccess(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	kamiA := quickCard(t, e, admin, csrf)
+	tokenHot := clientLoginToken(t, e, kamiA, "FP-HOT-DEVICE-1", "nonce-hot-update-0001")
 	elf := minimalArm64ELF()
-	code, body = uploadUpdate(t, e, admin, csrf, "test", "1.1.0", fmt.Sprint(targetID), elf)
+
+	code, body := uploadUpdate(t, e, admin, csrf, "test", "1.1.0", "FP-HOT-DEVICE-1", elf)
 	if code != http.StatusOK {
 		t.Fatalf("上传测试包失败: %d %s", code, body)
 	}
@@ -113,67 +123,63 @@ func TestHotUpdateTestTargetAndDownloadAccess(t *testing.T) {
 		t.Fatalf("上传正式包失败: %d %s", code, body)
 	}
 
-	token := clientLoginToken(t, e, kami, "FP-HOT-1", "nonce-hot-update-0001")
-	code, body = doBearer(t, e.ts.URL, http.MethodGet,
-		"/v1/updates/resolve?host_version=1.0.0", token, "")
-	if code != http.StatusOK {
-		t.Fatalf("解析测试更新失败: %d %s", code, body)
-	}
-	resolved := dataOf[struct {
-		Release struct {
-			ID      int64  `json:"id"`
-			Channel string `json:"channel"`
-			Version string `json:"version"`
-			SHA256  string `json:"sha256"`
-		} `json:"release"`
-	}](t, body).Release
-	if resolved.ID != testReleaseID || resolved.Channel != "test" || resolved.Version != "1.1.0" {
-		t.Fatalf("应优先下发测试包: %+v", resolved)
-	}
-	sum := sha256.Sum256(elf)
-	if resolved.SHA256 != hex.EncodeToString(sum[:]) {
-		t.Fatalf("摘要不一致: %s", resolved.SHA256)
-	}
-
-	code, download := doBearer(t, e.ts.URL, http.MethodGet,
-		fmt.Sprintf("/v1/updates/%d/artifact", testReleaseID), token, "")
-	if code != http.StatusOK || len(download) != len(elf) {
-		t.Fatalf("下载测试包失败: %d %d bytes", code, len(download))
-	}
-
-	// 把卡迁到另一个档案后，测试资格留在原客户档案，不能随卡密漂走。
-	code, body = e.do(t, admin, http.MethodPost, "/admin/api/client-accounts?app_id=1", csrf, "1.2.3.4",
-		`{"label":"正式客户","note":""}`)
-	if code != http.StatusOK {
-		t.Fatalf("创建第二个档案失败: %d %s", code, body)
-	}
-	otherID := dataOf[struct {
-		ID int64 `json:"id"`
-	}](t, body).ID
-	code, body = e.do(t, admin, http.MethodPost,
-		fmt.Sprintf("/admin/api/cards/%d/client-account?app_id=1", cardID), csrf, "1.2.3.4",
-		fmt.Sprintf(`{"account_id":%d}`, otherID))
-	if code != http.StatusOK {
-		t.Fatalf("迁移卡密档案失败: %d %s", code, body)
+	if id, channel, version := resolvedRelease(t, e, tokenHot); id != testReleaseID ||
+		channel != "test" || version != "1.1.0" {
+		t.Fatalf("目标设备应优先收到测试包: id=%d channel=%s version=%s", id, channel, version)
 	}
 	code, body = doBearer(t, e.ts.URL, http.MethodGet,
-		"/v1/updates/resolve?host_version=1.0.0", token, "")
-	if code != http.StatusOK {
-		t.Fatalf("重新解析更新失败: %d %s", code, body)
+		fmt.Sprintf("/v1/updates/%d/artifact", testReleaseID), tokenHot, "")
+	if code != http.StatusOK || len(body) != len(elf) {
+		t.Fatalf("下载测试包失败: %d %d bytes", code, len(body))
 	}
-	fallback := dataOf[struct {
-		Release struct {
-			Channel string `json:"channel"`
-			Version string `json:"version"`
-		} `json:"release"`
-	}](t, body).Release
-	if fallback.Channel != "production" || fallback.Version != "1.0.1" {
-		t.Fatalf("换档案后应落到正式包: %+v", fallback)
+	if !bytes.Equal([]byte(body), elf) {
+		t.Fatalf("下载内容异常")
+	}
+
+	// 同一设备换卡、换球球号后仍命中测试；换设备则落到正式。
+	kamiB := quickCard(t, e, admin, csrf)
+	tokenSameDevice := clientLoginToken(t, e, kamiB, "FP-HOT-DEVICE-1", "nonce-hot-update-0002")
+	if _, channel, _ := resolvedRelease(t, e, tokenSameDevice); channel != "test" {
+		t.Fatalf("同一设备换卡后应继续命中测试，得到 %s", channel)
+	}
+	kamiC := quickCard(t, e, admin, csrf)
+	tokenOther := clientLoginToken(t, e, kamiC, "FP-OTHER-DEVICE-9", "nonce-hot-update-0003")
+	if _, channel, version := resolvedRelease(t, e, tokenOther); channel != "production" || version != "1.0.1" {
+		t.Fatalf("非目标设备应收到正式包: %s %s", channel, version)
 	}
 	code, _ = doBearer(t, e.ts.URL, http.MethodGet,
-		fmt.Sprintf("/v1/updates/%d/artifact", testReleaseID), token, "")
+		fmt.Sprintf("/v1/updates/%d/artifact", testReleaseID), tokenOther, "")
 	if code != http.StatusNotFound {
-		t.Fatalf("无测试资格下载应 404，得到 %d", code)
+		t.Fatalf("非目标设备下载测试包应 404，得到 %d", code)
+	}
+
+	// 上传玩家资料后，目标候选列表可按球球用户名搜索并同时返回设备码。
+	logBody := `{"session":"hot-update-session","seq":0,"text":"","app_version":"1.0.0","player":{"name":"热更新测试员","id":"QQ-HOT-1"}}`
+	if code, body := doBearer(t, e.ts.URL, http.MethodPost, "/v1/logs", tokenHot, logBody); code != http.StatusOK {
+		t.Fatalf("上报玩家资料失败: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodGet,
+		"/admin/api/update-targets?app_id=1&q=热更新测试员", "", "1.2.3.4", "")
+	if code != http.StatusOK {
+		t.Fatalf("查询目标设备失败: %d %s", code, body)
+	}
+	targets := dataOf[[]map[string]any](t, body)
+	if len(targets) != 1 || targets[0]["fingerprint"] != "FP-HOT-DEVICE-1" {
+		t.Fatalf("目标候选应按球球用户名找到设备码: %s", body)
+	}
+
+	// 发布后修改测试目标：旧设备降回正式，新设备自动命中测试。
+	code, body = e.do(t, admin, http.MethodPut,
+		fmt.Sprintf("/admin/api/update-releases/%d?app_id=1", testReleaseID), csrf, "1.2.3.4",
+		`{"notes":"改给另一台设备","min_host_version":"1.0.0","required":false,"active":true,"target_fingerprints":["FP-OTHER-DEVICE-9"]}`)
+	if code != http.StatusOK {
+		t.Fatalf("编辑测试目标失败: %d %s", code, body)
+	}
+	if _, channel, _ := resolvedRelease(t, e, tokenHot); channel != "production" {
+		t.Fatalf("移出目标后旧设备应回到正式，得到 %s", channel)
+	}
+	if id, channel, _ := resolvedRelease(t, e, tokenOther); id != testReleaseID || channel != "test" {
+		t.Fatalf("加入目标后新设备应命中测试: id=%d channel=%s", id, channel)
 	}
 
 	// 提升会生成独立 production 记录并复用 artifact。

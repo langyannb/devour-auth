@@ -12,37 +12,35 @@ import (
 	"github.com/langyannb/devour-auth/internal/store"
 )
 
-func (s *Server) clientUpdateContext(w http.ResponseWriter, r *http.Request) (store.Card, string, bool) {
+func (s *Server) clientUpdateContext(w http.ResponseWriter, r *http.Request) (store.Card, store.Device, bool) {
 	token := bearer(r)
 	if token == "" {
 		writeErr(w, http.StatusUnauthorized, CodeUnauthorized, "缺少访问令牌")
-		return store.Card{}, "", false
+		return store.Card{}, store.Device{}, false
 	}
 	if !s.lim.Allow("client:update:"+auth.HashToken(token)[:24], 120, time.Minute) {
 		writeErr(w, http.StatusTooManyRequests, CodeRateLimited, "操作过于频繁")
-		return store.Card{}, "", false
+		return store.Card{}, store.Device{}, false
 	}
-	_, card, err := s.clients.SessionCard(r.Context(), token)
+	session, card, err := s.clients.SessionCard(r.Context(), token)
 	if err != nil {
 		s.writeAPIError(w, err)
-		return store.Card{}, "", false
+		return store.Card{}, store.Device{}, false
 	}
-	return card, token, true
-}
-
-func clientAccountID(card store.Card) int64 {
-	if card.ClientAccountID.Valid {
-		return card.ClientAccountID.Int64
+	device, err := s.st.DeviceByID(r.Context(), session.DeviceID)
+	if err != nil {
+		s.writeAPIError(w, err)
+		return store.Card{}, store.Device{}, false
 	}
-	return 0
+	return card, device, true
 }
 
 func (s *Server) resolveClientUpdate(w http.ResponseWriter, r *http.Request) {
-	card, _, ok := s.clientUpdateContext(w, r)
+	card, device, ok := s.clientUpdateContext(w, r)
 	if !ok {
 		return
 	}
-	release, err := s.st.ResolveUpdateRelease(r.Context(), card.AppID, clientAccountID(card))
+	release, err := s.st.ResolveUpdateRelease(r.Context(), card.AppID, device.Fingerprint)
 	if errors.Is(err, store.ErrNotFound) {
 		writeData(w, map[string]any{"release": nil})
 		return
@@ -55,7 +53,7 @@ func (s *Server) resolveClientUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) downloadClientUpdate(w http.ResponseWriter, r *http.Request) {
-	card, _, ok := s.clientUpdateContext(w, r)
+	card, device, ok := s.clientUpdateContext(w, r)
 	if !ok {
 		return
 	}
@@ -65,7 +63,7 @@ func (s *Server) downloadClientUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	release, err := s.st.UpdateReleaseAccessible(r.Context(), card.AppID,
-		clientAccountID(card), id)
+		device.Fingerprint, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, CodeBadInput, "更新包不存在或当前账号无权下载")
 		return

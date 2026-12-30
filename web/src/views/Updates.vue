@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  NAlert, NButton, NCheckbox, NInput, NInputNumber, NSelect, NSpace, NTag,
+  NAlert, NButton, NCheckbox, NInput, NModal, NSelect, NSpace, NTag,
 } from 'naive-ui'
 
 import { api } from '../api'
 import { formatTs } from '../utils'
 
-interface ClientAccount {
-  id: number
-  label: string
+interface UpdateTarget {
+  fingerprint: string
+  game_names: string[]
+  game_ids: string[]
   card_ids: number[]
+  models: string[]
+  last_seen: number
 }
 
 interface UpdateRelease {
@@ -22,7 +25,7 @@ interface UpdateRelease {
   min_host_version: string
   required: boolean
   active: boolean
-  target_ids: number[]
+  target_fingerprints: string[]
   file_name: string
   file_size: number
   sha256: string
@@ -30,7 +33,7 @@ interface UpdateRelease {
 }
 
 const releases = ref<UpdateRelease[]>([])
-const accounts = ref<ClientAccount[]>([])
+const targets = ref<UpdateTarget[]>([])
 const loading = ref(false)
 const busy = ref(false)
 const err = ref('')
@@ -42,14 +45,30 @@ const form = ref({
   min_host_version: '1.0.0',
   required: false,
   notes: '',
-  targets: [] as number[],
+  targets: [] as string[],
 })
+const edit = ref({
+  show: false,
+  row: null as UpdateRelease | null,
+  notes: '',
+  min_host_version: '1.0.0',
+  required: false,
+  active: true,
+  targets: [] as string[],
+})
+let targetSearchTimer = 0
 
-const accountOptions = computed(() => accounts.value.map((a) => ({
-  label: `${a.label} · ${a.card_ids.length ? `卡 ${a.card_ids.map((id) => `#${id}`).join('/')}` : '未关联卡密'}`,
-  value: a.id,
+function targetLabel(target: UpdateTarget): string {
+  const names = target.game_names.length ? target.game_names.join('/') : '未识别用户名'
+  const ids = target.game_ids.length ? target.game_ids.join('/') : '无球球号'
+  return `${names} · ${ids} · ${target.fingerprint.slice(0, 8)}…`
+}
+
+const targetOptions = computed(() => targets.value.map((target) => ({
+  label: targetLabel(target),
+  value: target.fingerprint,
 })))
-const accountNames = computed(() => new Map(accounts.value.map((a) => [a.id, a.label])))
+const targetNames = computed(() => new Map(targets.value.map((target) => [target.fingerprint, targetLabel(target)])))
 
 function humanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -57,16 +76,29 @@ function humanSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`
 }
 
+async function loadTargets(query = '') {
+  const params = new URLSearchParams({ limit: '200' })
+  if (query.trim()) params.set('q', query.trim())
+  const list = await api.get<UpdateTarget[]>(`/admin/api/update-targets?${params}`)
+  targets.value = list
+}
+
+function searchTargets(query: string) {
+  window.clearTimeout(targetSearchTimer)
+  targetSearchTimer = window.setTimeout(() => {
+    void loadTargets(query).catch((e) => { err.value = (e as Error).message })
+  }, 220)
+}
+
 async function load() {
   loading.value = true
   err.value = ''
   try {
-    const [releaseList, accountData] = await Promise.all([
+    const [releaseList] = await Promise.all([
       api.get<UpdateRelease[]>('/admin/api/update-releases'),
-      api.get<{ items: ClientAccount[] }>('/admin/api/client-accounts?limit=200'),
+      loadTargets(),
     ])
     releases.value = releaseList
-    accounts.value = accountData.items
   } catch (e) {
     err.value = (e as Error).message
   } finally {
@@ -90,7 +122,7 @@ async function publish() {
     return
   }
   if (form.value.channel === 'test' && form.value.targets.length === 0) {
-    err.value = '测试发布至少要选择一个客户档案'
+    err.value = '测试发布至少要选择一个设备码'
     return
   }
   busy.value = true
@@ -102,7 +134,7 @@ async function publish() {
   data.set('min_host_version', form.value.min_host_version.trim() || '1.0.0')
   data.set('required', form.value.required ? '1' : '0')
   data.set('notes', form.value.notes)
-  data.set('targets', form.value.targets.join(','))
+  data.set('targets', form.value.channel === 'test' ? form.value.targets.join(',') : '')
   data.set('artifact', file, file.name)
   try {
     await api.upload<UpdateRelease>('/admin/api/update-releases', data)
@@ -112,6 +144,46 @@ async function publish() {
     form.value.targets = []
     form.value.required = false
     if (artifactInput.value) artifactInput.value.value = ''
+    await load()
+  } catch (e) {
+    err.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+function openEdit(row: UpdateRelease) {
+  err.value = ''
+  edit.value = {
+    show: true,
+    row,
+    notes: row.notes,
+    min_host_version: row.min_host_version,
+    required: row.required,
+    active: row.active,
+    targets: [...row.target_fingerprints],
+  }
+}
+
+async function saveEdit() {
+  const row = edit.value.row
+  if (!row) return
+  if (row.channel === 'test' && edit.value.targets.length === 0) {
+    err.value = '测试发布至少要保留一个设备码'
+    return
+  }
+  busy.value = true
+  err.value = ''
+  try {
+    await api.put(`/admin/api/update-releases/${row.id}`, {
+      notes: edit.value.notes,
+      min_host_version: edit.value.min_host_version.trim() || '1.0.0',
+      required: edit.value.required,
+      active: edit.value.active,
+      target_fingerprints: row.channel === 'test' ? edit.value.targets : [],
+    })
+    edit.value.show = false
+    notice.value = `发布 #${row.id} 已更新`
     await load()
   } catch (e) {
     err.value = (e as Error).message
@@ -150,8 +222,10 @@ async function promote(row: UpdateRelease) {
 }
 
 function targetText(row: UpdateRelease): string {
-  if (row.channel === 'production') return '全部授权客户'
-  return row.target_ids.map((id) => accountNames.value.get(id) ?? `档案 #${id}`).join('、')
+  if (row.channel === 'production') return '全部授权设备'
+  return row.target_fingerprints.map((fingerprint) =>
+    targetNames.value.get(fingerprint) ?? `${fingerprint.slice(0, 10)}…`,
+  ).join('、')
 }
 
 onMounted(load)
@@ -159,7 +233,7 @@ onMounted(load)
 
 <template>
   <div class="updates-page">
-    <n-alert v-if="err" type="error" closable style="margin-bottom: 12px" @close="err = ''">{{ err }}</n-alert>
+    <n-alert v-if="err && !edit.show" type="error" closable style="margin-bottom: 12px" @close="err = ''">{{ err }}</n-alert>
     <n-alert v-if="notice" type="success" closable style="margin-bottom: 12px" @close="notice = ''">{{ notice }}</n-alert>
 
     <div class="layout">
@@ -167,7 +241,7 @@ onMounted(load)
         <header>
           <div>
             <h2>发布更新包</h2>
-            <p>包保存在验证服务器本地磁盘；测试与正式记录完全分开。</p>
+            <p>测试目标按设备码命中；同一设备换卡、换球球号仍保持测试资格。</p>
           </div>
           <n-tag :type="form.channel === 'test' ? 'warning' : 'success'" round>
             {{ form.channel === 'test' ? 'TEST CHANNEL' : 'PRODUCTION' }}
@@ -177,8 +251,8 @@ onMounted(load)
           <label>
             频道
             <n-select v-model:value="form.channel" :options="[
-              { label: '测试 · 指定客户档案', value: 'test' },
-              { label: '正式 · 全部授权用户', value: 'production' },
+              { label: '测试 · 指定设备码', value: 'test' },
+              { label: '正式 · 全部授权设备', value: 'production' },
             ]" />
           </label>
           <label>
@@ -194,8 +268,8 @@ onMounted(load)
             <input ref="artifactInput" class="file-input" type="file" accept=".so,application/octet-stream" @change="chooseArtifact" />
           </label>
           <label v-if="form.channel === 'test'" class="full">
-            测试客户档案
-            <n-select v-model:value="form.targets" multiple filterable :options="accountOptions" placeholder="只向所选客户档案下发" />
+            球球用户名 / 设备码
+            <n-select v-model:value="form.targets" multiple filterable remote :options="targetOptions" placeholder="输入用户名、球球号或设备码搜索" @search="searchTargets" />
           </label>
           <label class="full">
             更新说明
@@ -212,7 +286,7 @@ onMounted(load)
         <header>
           <div>
             <h2>发布记录</h2>
-            <p>共 {{ releases.length }} 条。测试包提升到正式会复用文件并留下新记录。</p>
+            <p>共 {{ releases.length }} 条。已发布的测试目标可以随时编辑。</p>
           </div>
           <n-button size="small" :loading="loading" @click="load">刷新</n-button>
         </header>
@@ -239,6 +313,7 @@ onMounted(load)
           </div>
           <footer>
             <n-space>
+              <n-button size="tiny" @click="openEdit(row)">编辑</n-button>
               <n-button size="tiny" :loading="busy" @click="toggle(row)">{{ row.active ? '停用' : '启用' }}</n-button>
               <n-button v-if="row.channel === 'test'" size="tiny" type="primary" :loading="busy" @click="promote(row)">
                 采用为正式版本
@@ -248,6 +323,34 @@ onMounted(load)
         </article>
       </section>
     </div>
+
+    <n-modal v-model:show="edit.show" preset="card" title="编辑热更新发布" style="width:min(620px,94vw)">
+      <n-alert v-if="err" type="error" style="margin-bottom: 12px">{{ err }}</n-alert>
+      <div class="form-grid">
+        <label>
+          最低宿主版本
+          <n-input v-model:value="edit.min_host_version" placeholder="1.0.0" />
+        </label>
+        <label class="check-line">
+          <n-checkbox v-model:checked="edit.active">启用发布</n-checkbox>
+          <n-checkbox v-model:checked="edit.required">强制更新</n-checkbox>
+        </label>
+        <label v-if="edit.row?.channel === 'test'" class="full">
+          测试设备
+          <n-select v-model:value="edit.targets" multiple filterable remote :options="targetOptions" placeholder="输入球球用户名、球球号或设备码搜索" @search="searchTargets" />
+        </label>
+        <label class="full">
+          更新说明
+          <n-input v-model:value="edit.notes" type="textarea" :rows="5" />
+        </label>
+      </div>
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="edit.show = false">取消</n-button>
+          <n-button type="primary" :loading="busy" @click="saveEdit">保存修改</n-button>
+        </n-space>
+      </template>
+    </n-modal>
   </div>
 </template>
 
@@ -260,6 +363,7 @@ header p { margin:5px 0 0; color:var(--dv-dim); font-size:12px; }
 .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
 .form-grid label { display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--dv-dim); }
 .form-grid .full { grid-column:1/-1; }
+.form-grid .check-line { flex-direction:row; align-items:center; gap:18px; padding-top:20px; }
 .file-input { width:100%; color:var(--dv-text); background:var(--dv-bg-soft); border:1px solid var(--dv-line); border-radius:8px; padding:8px; }
 .publish-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px; }
 .empty { color:var(--dv-dim); padding:40px 0; text-align:center; }
@@ -269,7 +373,7 @@ header p { margin:5px 0 0; color:var(--dv-dim); font-size:12px; }
 .release-head { justify-content:space-between; }
 .version { font-family:monospace; font-size:18px; font-weight:700; }
 .time { color:var(--dv-dim); font-size:12px; }
-.target { margin:9px 0 4px; color:#f0c36a; font-size:13px; }
+.target { margin:9px 0 4px; color:var(--dv-amber); font-size:13px; }
 .notes { margin:5px 0; white-space:pre-wrap; font-size:13px; line-height:1.55; }
 .meta { flex-wrap:wrap; color:var(--dv-dim); font-size:11px; margin:10px 0; }
 .meta span,.meta code { padding:3px 7px; background:rgba(255,255,255,.045); border-radius:5px; }

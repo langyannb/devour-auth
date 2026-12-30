@@ -183,11 +183,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/api/users/{id}/logs/{session}", s.requireAdmin(s.userLogContent))
 	mux.HandleFunc("GET /admin/api/cards/{id}/devices", s.requireAdmin(s.listCardDevices))
 	mux.HandleFunc("GET /admin/api/cards/{id}/sessions", s.requireAdmin(s.listCardSessions))
-	// 客户档案是热更新资格的稳定主体，卡密和设备的变更不直接改测试资格。
-	mux.HandleFunc("GET /admin/api/client-accounts", s.requireAdmin(s.listClientAccounts))
-	mux.HandleFunc("POST /admin/api/client-accounts", s.requireAdmin(s.requireRole("admin", s.createClientAccount)))
-	mux.HandleFunc("PUT /admin/api/client-accounts/{id}", s.requireAdmin(s.requireRole("admin", s.updateClientAccount)))
-	mux.HandleFunc("POST /admin/api/cards/{id}/client-account", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.bindCardClientAccount))))
 
 	// 代理管理（管理员）
 	mux.HandleFunc("GET /admin/api/agents", s.requireAdmin(s.listAgents))
@@ -253,8 +248,10 @@ func (s *Server) Handler() http.Handler {
 	// 原生插件热更新：包存服务器本地磁盘，测试/正式独立记录。
 	mux.HandleFunc("GET /admin/api/update-releases", s.requireAdmin(s.listUpdateReleases))
 	mux.HandleFunc("POST /admin/api/update-releases", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.uploadUpdateRelease))))
+	mux.HandleFunc("PUT /admin/api/update-releases/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.editUpdateRelease))))
 	mux.HandleFunc("POST /admin/api/update-releases/{id}/toggle", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.toggleUpdateRelease))))
 	mux.HandleFunc("POST /admin/api/update-releases/{id}/promote", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.promoteUpdateRelease))))
+	mux.HandleFunc("GET /admin/api/update-targets", s.requireAdmin(s.listUpdateTargets))
 
 	// 客户端元信息与离线票据
 	mux.HandleFunc("GET /v1/meta", s.meta)

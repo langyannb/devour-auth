@@ -8,143 +8,6 @@ import (
 	"strings"
 )
 
-// ---------- 客户档案 ----------
-
-type ClientAccount struct {
-	ID        int64
-	AppID     int64
-	Label     string
-	Note      string
-	CreatedAt int64
-	UpdatedAt int64
-	CardCount int64
-	CardIDs   []int64
-}
-
-const clientAccountCols = `a.id, a.app_id, a.label, a.note, a.created_at, a.updated_at,
-	COUNT(c.id), COALESCE(GROUP_CONCAT(c.id), '')`
-
-func scanClientAccount(sc interface{ Scan(...any) error }) (ClientAccount, error) {
-	var a ClientAccount
-	var cards string
-	if err := sc.Scan(&a.ID, &a.AppID, &a.Label, &a.Note, &a.CreatedAt,
-		&a.UpdatedAt, &a.CardCount, &cards); err != nil {
-		return ClientAccount{}, err
-	}
-	if cards != "" {
-		for _, raw := range strings.Split(cards, ",") {
-			var id int64
-			if _, err := fmt.Sscan(raw, &id); err == nil {
-				a.CardIDs = append(a.CardIDs, id)
-			}
-		}
-	}
-	return a, nil
-}
-
-func (s *Store) ListClientAccounts(ctx context.Context, appID int64, keyword string,
-	limit, offset int) ([]ClientAccount, int64, error) {
-	where := " WHERE 1=1"
-	var args []any
-	if appID > 0 {
-		where += " AND a.app_id = ?"
-		args = append(args, appID)
-	}
-	if kw := strings.TrimSpace(keyword); kw != "" {
-		like := "%" + kw + "%"
-		where += ` AND (a.label LIKE ? OR a.note LIKE ? OR EXISTS (
-			SELECT 1 FROM cards cx WHERE cx.client_account_id = a.id
-			  AND (cx.kami LIKE ? OR CAST(cx.id AS TEXT) LIKE ?)))`
-		args = append(args, like, like, like, like)
-	}
-	var total int64
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM client_accounts a`+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	if offset < 0 {
-		offset = 0
-	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+clientAccountCols+`
-		   FROM client_accounts a LEFT JOIN cards c ON c.client_account_id = a.id`+
-			where+` GROUP BY a.id ORDER BY a.updated_at DESC, a.id DESC LIMIT ? OFFSET ?`,
-		append(args, limit, offset)...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	var out []ClientAccount
-	for rows.Next() {
-		a, err := scanClientAccount(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		out = append(out, a)
-	}
-	return out, total, rows.Err()
-}
-
-func (s *Store) CreateClientAccount(ctx context.Context, appID int64, label, note string, now int64) (int64, error) {
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO client_accounts(app_id, label, note, created_at, updated_at)
-		 VALUES(?,?,?,?,?)`, appID, label, note, now, now)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-func (s *Store) UpdateClientAccount(ctx context.Context, appID, id int64, label, note string, now int64) (bool, error) {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE client_accounts SET label=?, note=?, updated_at=? WHERE id=? AND app_id=?`,
-		label, note, now, id, appID)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
-}
-
-// BindCardToClientAccount 把一张卡迁到指定客户档案；档案和卡必须属于同一应用。
-func (s *Store) BindCardToClientAccount(ctx context.Context, appID, cardID, accountID, now int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var cardApp, accountApp int64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT app_id, client_account_id FROM cards WHERE id=?`,
-		cardID).Scan(&cardApp, new(sql.NullInt64)); errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	} else if err != nil {
-		return err
-	}
-	if err := tx.QueryRowContext(ctx,
-		`SELECT app_id FROM client_accounts WHERE id=?`,
-		accountID).Scan(&accountApp); errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	} else if err != nil {
-		return err
-	}
-	if cardApp != appID || accountApp != appID {
-		return ErrNotFound
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE cards SET client_account_id=? WHERE id=?`, accountID, cardID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE client_accounts SET updated_at=? WHERE id=?`, now, accountID); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // ---------- 热更新包 ----------
 
 type UpdateArtifact struct {
@@ -160,41 +23,89 @@ type UpdateArtifact struct {
 }
 
 type UpdateRelease struct {
-	ID             int64
-	AppID          int64
-	ArtifactID     int64
-	Channel        string
-	Version        string
-	Notes          string
-	MinHostVersion string
-	Required       bool
-	Active         bool
-	CreatedBy      int64
-	CreatedAt      int64
-	Artifact       UpdateArtifact
-	TargetIDs      []int64
+	ID                 int64
+	AppID              int64
+	ArtifactID         int64
+	Channel            string
+	Version            string
+	Notes              string
+	MinHostVersion     string
+	Required           bool
+	Active             bool
+	CreatedBy          int64
+	CreatedAt          int64
+	Artifact           UpdateArtifact
+	TargetFingerprints []string
+}
+
+type UpdateTarget struct {
+	Fingerprint string
+	GameNames   []string
+	GameIDs     []string
+	CardIDs     []int64
+	Models      []string
+	LastSeen    int64
+}
+
+func splitStrings(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{}
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, value := range strings.Split(raw, ",") {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
+}
+
+func splitInt64(raw string) []int64 {
+	out := []int64{}
+	seen := map[int64]bool{}
+	for _, item := range strings.Split(raw, ",") {
+		var value int64
+		if _, err := fmt.Sscan(strings.TrimSpace(item), &value); err == nil && value > 0 && !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func (s *Store) validateUpdateFingerprints(ctx context.Context, appID int64, fingerprints []string) error {
+	for _, fingerprint := range fingerprints {
+		var count int64
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM devices d JOIN cards c ON c.id = d.card_id
+			  WHERE d.fingerprint = ? AND c.app_id = ?`,
+			fingerprint, appID).Scan(&count); err != nil {
+			return err
+		}
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *Store) CreateUpdateRelease(ctx context.Context, artifact UpdateArtifact,
-	release UpdateRelease, targets []int64) (int64, int64, error) {
+	release UpdateRelease, targets []string) (int64, int64, error) {
+	if release.Channel == "test" && len(targets) == 0 {
+		return 0, 0, ErrNotFound
+	}
+	if err := s.validateUpdateFingerprints(ctx, release.AppID, targets); err != nil {
+		return 0, 0, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	if release.Channel == "test" {
-		for _, accountID := range targets {
-			var n int64
-			if err := tx.QueryRowContext(ctx,
-				`SELECT COUNT(*) FROM client_accounts WHERE id=? AND app_id=?`,
-				accountID, release.AppID).Scan(&n); err != nil {
-				return 0, 0, err
-			}
-			if n == 0 {
-				return 0, 0, ErrNotFound
-			}
-		}
-	}
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO update_artifacts(app_id, component, file_name, storage_name, size_bytes,
 		   sha256, created_by, created_at) VALUES(?,?,?,?,?,?,?,?)`,
@@ -228,10 +139,10 @@ func (s *Store) CreateUpdateRelease(ctx context.Context, artifact UpdateArtifact
 	if err != nil {
 		return 0, 0, err
 	}
-	for _, accountID := range targets {
+	for _, fingerprint := range targets {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO update_release_targets(release_id, client_account_id)
-			 VALUES(?,?)`, releaseID, accountID); err != nil {
+			`INSERT OR IGNORE INTO update_release_devices(release_id, device_fingerprint)
+			 VALUES(?,?)`, releaseID, fingerprint); err != nil {
 			return 0, 0, err
 		}
 	}
@@ -244,7 +155,7 @@ func (s *Store) CreateUpdateRelease(ctx context.Context, artifact UpdateArtifact
 const updateReleaseCols = `r.id, r.app_id, r.artifact_id, r.channel, r.version, r.notes,
 	r.min_host_version, r.required, r.active, r.created_by, r.created_at,
 	a.id, a.app_id, a.component, a.file_name, a.storage_name, a.size_bytes, a.sha256,
-	a.created_by, a.created_at, COALESCE(GROUP_CONCAT(t.client_account_id), '')`
+	a.created_by, a.created_at, COALESCE(GROUP_CONCAT(t.device_fingerprint), '')`
 
 func scanUpdateRelease(sc interface{ Scan(...any) error }) (UpdateRelease, error) {
 	var r UpdateRelease
@@ -259,15 +170,7 @@ func scanUpdateRelease(sc interface{ Scan(...any) error }) (UpdateRelease, error
 	}
 	r.Required = required != 0
 	r.Active = active != 0
-	for _, raw := range strings.Split(targets, ",") {
-		if raw == "" {
-			continue
-		}
-		var id int64
-		if _, err := fmt.Sscan(raw, &id); err == nil {
-			r.TargetIDs = append(r.TargetIDs, id)
-		}
-	}
+	r.TargetFingerprints = splitStrings(targets)
 	return r, nil
 }
 
@@ -275,14 +178,14 @@ func (s *Store) ListUpdateReleases(ctx context.Context, appID int64) ([]UpdateRe
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+updateReleaseCols+`
 		   FROM update_releases r JOIN update_artifacts a ON a.id = r.artifact_id
-		   LEFT JOIN update_release_targets t ON t.release_id = r.id
+		   LEFT JOIN update_release_devices t ON t.release_id = r.id
 		  WHERE r.app_id = ?
 		  GROUP BY r.id ORDER BY r.id DESC`, appID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []UpdateRelease
+	out := []UpdateRelease{}
 	for rows.Next() {
 		r, err := scanUpdateRelease(rows)
 		if err != nil {
@@ -293,17 +196,17 @@ func (s *Store) ListUpdateReleases(ctx context.Context, appID int64) ([]UpdateRe
 	return out, rows.Err()
 }
 
-func (s *Store) resolveUpdate(ctx context.Context, appID, accountID int64, channel string) (UpdateRelease, error) {
+func (s *Store) resolveUpdate(ctx context.Context, appID int64, fingerprint, channel string) (UpdateRelease, error) {
 	q := `SELECT ` + updateReleaseCols + `
 		FROM update_releases r JOIN update_artifacts a ON a.id = r.artifact_id
-		LEFT JOIN update_release_targets t ON t.release_id = r.id
+		LEFT JOIN update_release_devices t ON t.release_id = r.id
 		WHERE r.app_id=? AND r.active=1 AND r.channel=?`
 	args := []any{appID, channel}
 	if channel == "test" {
 		q += ` AND EXISTS (
-			SELECT 1 FROM update_release_targets tx
-			WHERE tx.release_id = r.id AND tx.client_account_id = ?)`
-		args = append(args, accountID)
+			SELECT 1 FROM update_release_devices tx
+			WHERE tx.release_id = r.id AND tx.device_fingerprint = ?)`
+		args = append(args, fingerprint)
 	}
 	q += ` GROUP BY r.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1`
 	r, err := scanUpdateRelease(s.db.QueryRowContext(ctx, q, args...))
@@ -313,39 +216,23 @@ func (s *Store) resolveUpdate(ctx context.Context, appID, accountID int64, chann
 	return r, err
 }
 
-// ResolveUpdateRelease 测试频道优先；没有命中测试档案时落到最新正式版本。
-func (s *Store) ResolveUpdateRelease(ctx context.Context, appID, accountID int64) (UpdateRelease, error) {
-	if accountID > 0 {
-		if r, err := s.resolveUpdate(ctx, appID, accountID, "test"); err == nil {
+// ResolveUpdateRelease 测试频道按设备码命中优先；否则落到最新正式版本。
+func (s *Store) ResolveUpdateRelease(ctx context.Context, appID int64, fingerprint string) (UpdateRelease, error) {
+	if fingerprint != "" {
+		if r, err := s.resolveUpdate(ctx, appID, fingerprint, "test"); err == nil {
 			return r, nil
 		} else if !errors.Is(err, ErrNotFound) {
 			return UpdateRelease{}, err
 		}
 	}
-	return s.resolveUpdate(ctx, appID, accountID, "production")
+	return s.resolveUpdate(ctx, appID, fingerprint, "production")
 }
 
-func (s *Store) UpdateReleaseAccessible(ctx context.Context, appID, accountID, releaseID int64) (UpdateRelease, error) {
-	r, err := s.resolveByID(ctx, appID, releaseID)
-	if err != nil {
-		return UpdateRelease{}, err
-	}
-	if r.Channel == "production" {
-		return r, nil
-	}
-	for _, id := range r.TargetIDs {
-		if id == accountID {
-			return r, nil
-		}
-	}
-	return UpdateRelease{}, ErrNotFound
-}
-
-func (s *Store) resolveByID(ctx context.Context, appID, id int64) (UpdateRelease, error) {
+func (s *Store) resolveUpdateByID(ctx context.Context, appID, id int64) (UpdateRelease, error) {
 	r, err := scanUpdateRelease(s.db.QueryRowContext(ctx,
 		`SELECT `+updateReleaseCols+`
 		   FROM update_releases r JOIN update_artifacts a ON a.id = r.artifact_id
-		   LEFT JOIN update_release_targets t ON t.release_id = r.id
+		   LEFT JOIN update_release_devices t ON t.release_id = r.id
 		  WHERE r.id=? AND r.app_id=? AND r.active=1 GROUP BY r.id`, id, appID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return UpdateRelease{}, ErrNotFound
@@ -353,18 +240,93 @@ func (s *Store) resolveByID(ctx context.Context, appID, id int64) (UpdateRelease
 	return r, err
 }
 
+func (s *Store) UpdateReleaseAccessible(ctx context.Context, appID int64, fingerprint string, releaseID int64) (UpdateRelease, error) {
+	r, err := s.resolveUpdateByID(ctx, appID, releaseID)
+	if err != nil {
+		return UpdateRelease{}, err
+	}
+	if r.Channel == "production" {
+		return r, nil
+	}
+	for _, target := range r.TargetFingerprints {
+		if target == fingerprint {
+			return r, nil
+		}
+	}
+	return UpdateRelease{}, ErrNotFound
+}
+
 func (s *Store) SetUpdateReleaseActive(ctx context.Context, appID, id int64, active bool) (bool, error) {
-	v := 0
+	value := 0
 	if active {
-		v = 1
+		value = 1
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE update_releases SET active=? WHERE id=? AND app_id=?`, v, id, appID)
+		`UPDATE update_releases SET active=? WHERE id=? AND app_id=?`, value, id, appID)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// UpdateUpdateRelease 只修改策略与测试设备，不改安装包、版本号、频道和摘要。
+func (s *Store) UpdateUpdateRelease(ctx context.Context, appID, id int64, notes, minHost string,
+	required, active bool, targets []string) (bool, error) {
+	if err := s.validateUpdateFingerprints(ctx, appID, targets); err != nil {
+		return false, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var channel string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT channel FROM update_releases WHERE id=? AND app_id=?`,
+		id, appID).Scan(&channel); errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if channel == "test" && len(targets) == 0 {
+		return false, ErrNotFound
+	}
+	requiredInt, activeInt := 0, 0
+	if required {
+		requiredInt = 1
+	}
+	if active {
+		activeInt = 1
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE update_releases SET notes=?, min_host_version=?, required=?, active=?
+		  WHERE id=? AND app_id=?`,
+		notes, minHost, requiredInt, activeInt, id, appID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if channel == "test" {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM update_release_devices WHERE release_id=?`, id); err != nil {
+			return false, err
+		}
+		for _, fingerprint := range targets {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR IGNORE INTO update_release_devices(release_id, device_fingerprint)
+				 VALUES(?,?)`, id, fingerprint); err != nil {
+				return false, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // PromoteUpdateRelease 生成独立正式发布记录，复用同一个 artifact，不覆盖测试记录。
@@ -403,4 +365,47 @@ func (s *Store) PromoteUpdateRelease(ctx context.Context, appID, releaseID, admi
 		return 0, err
 	}
 	return id, nil
+}
+
+// ListUpdateTargets 返回可按球球用户名/球球号/设备码搜索的设备候选。
+func (s *Store) ListUpdateTargets(ctx context.Context, appID int64, keyword string, limit int) ([]UpdateTarget, error) {
+	where := ` WHERE c.app_id = ?`
+	args := []any{appID}
+	if kw := strings.TrimSpace(keyword); kw != "" {
+		like := "%" + kw + "%"
+		where += ` AND (d.fingerprint LIKE ? OR COALESCE(p.game_name,'') LIKE ?
+		                OR COALESCE(p.game_id,'') LIKE ?)`
+		args = append(args, like, like, like)
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	query := `SELECT d.fingerprint,
+	       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(p.game_name,'')), ''),
+	       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(p.game_id,'')), ''),
+	       COALESCE(GROUP_CONCAT(DISTINCT c.id), ''),
+	       COALESCE(GROUP_CONCAT(DISTINCT TRIM(COALESCE(d.brand,'') || ' ' || COALESCE(d.model,''))), ''),
+	       MAX(d.last_seen)
+	  FROM devices d JOIN cards c ON c.id = d.card_id
+	  LEFT JOIN client_profiles p ON p.device_id = d.id` + where +
+		` GROUP BY d.fingerprint ORDER BY MAX(d.last_seen) DESC LIMIT ?`
+	rows, err := s.db.QueryContext(ctx, query, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UpdateTarget{}
+	for rows.Next() {
+		var target UpdateTarget
+		var names, ids, cards, models string
+		if err := rows.Scan(&target.Fingerprint, &names, &ids, &cards, &models, &target.LastSeen); err != nil {
+			return nil, err
+		}
+		target.GameNames = splitStrings(names)
+		target.GameIDs = splitStrings(ids)
+		target.CardIDs = splitInt64(cards)
+		target.Models = splitStrings(models)
+		out = append(out, target)
+	}
+	return out, rows.Err()
 }

@@ -79,7 +79,6 @@ const fullMenu = computed<MenuOption[]>(() => [
     key: 'g-system',
     label: '系统',
     children: [
-      { label: '客户档案', key: '/client-accounts' },
       { label: '账号', key: '/accounts' },
       { label: '设置', key: '/settings' },
     ],

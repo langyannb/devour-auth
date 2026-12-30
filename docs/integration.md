@@ -263,7 +263,7 @@ curl -X POST -H 'Authorization: Bearer <access_token>' http://43.248.184.131:676
 
 ### 3.10 原生插件热更新
 
-两个接口都需要客户端 Bearer access；服务端用当前卡密所属客户档案判断测试资格。
+两个接口都需要客户端 Bearer access；服务端用当前会话绑定的设备码判断测试资格。
 
 ```http
 GET /v1/updates/resolve?host_version=1.0.0
@@ -285,7 +285,7 @@ GET /v1/updates/{release_id}/artifact
 }
 ```
 
-- 目标客户档案命中启用的测试发布时优先返回测试包；否则返回最新启用的正式包。
+- 当前设备码命中启用的测试发布时优先返回测试包；否则返回最新启用的正式包。
 - 下载接口再次校验权限，并返回 `application/octet-stream`；响应头
   `X-Devour-Sha256` 同时携带摘要。
 - 客户端必须限制大小为声明的 `file_size`、核对 SHA-256，并把 `.part` 文件原子改名；
