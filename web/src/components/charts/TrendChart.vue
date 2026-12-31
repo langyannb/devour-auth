@@ -12,10 +12,7 @@ const props = withDefaults(defineProps<{
   series: Series[]
   height?: number
   unit?: string
-  theme?: 'light' | 'dark'
-}>(), { height: 200, unit: '', theme: 'light' })
-
-const isDark = computed(() => props.theme === 'dark')
+}>(), { height: 200, unit: '' })
 
 const W = 640
 const PAD_L = 34
@@ -57,14 +54,6 @@ function area(values: (number | null)[]) {
 
 const gridValues = computed(() => Array.from(new Set([max.value, Math.ceil(max.value / 2), 0])))
 
-// 深色模式补发光节点，浅色保持原有输出不变
-function points(values: (number | null)[]) {
-  return values
-    .map((v, i) => ({ v, i }))
-    .filter((p) => p.v !== null)
-    .map((p) => ({ x: x(p.i), y: y(p.v as number) }))
-}
-
 // x 轴只标首、中、尾
 const xLabels = computed(() => {
   const n = props.labels.length
@@ -75,7 +64,7 @@ const xLabels = computed(() => {
 </script>
 
 <template>
-  <div class="chart-wrap" :class="{ dark: isDark }">
+  <div class="chart-wrap">
     <div class="plot" :style="{ height: height + 'px' }">
       <div class="yaxis">
         <span v-for="g in gridValues" :key="g">{{ g }}</span>
@@ -83,8 +72,8 @@ const xLabels = computed(() => {
       <svg :viewBox="`0 0 ${W} ${height}`" preserveAspectRatio="none" class="chart">
         <defs>
           <linearGradient v-for="(s, si) in series" :id="`g-${si}`" :key="s.name" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" :stop-color="s.color" :stop-opacity="isDark ? 0.36 : 0.20" />
-            <stop offset="100%" :stop-color="s.color" :stop-opacity="0" />
+            <stop offset="0%" :stop-color="s.color" stop-opacity="0.20" />
+            <stop offset="100%" :stop-color="s.color" stop-opacity="0" />
           </linearGradient>
         </defs>
         <line
@@ -94,30 +83,12 @@ const xLabels = computed(() => {
           :x2="W"
           :y1="y(g)"
           :y2="y(g)"
-          :stroke="isDark ? 'rgba(34, 211, 238, 0.14)' : '#eef1f0'"
+          stroke="#eef1f0"
           stroke-width="1"
         />
         <g v-for="(s, si) in series" :key="s.name">
           <path :d="area(s.values)" :fill="`url(#g-${si})`" />
-          <path
-            :d="path(s.values)"
-            fill="none"
-            :stroke="s.color"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            :style="isDark ? { filter: `drop-shadow(0 0 5px ${s.color})` } : undefined"
-          />
-          <g v-if="isDark" :fill="s.color">
-            <circle
-              v-for="(p, pi) in points(s.values)"
-              :key="pi"
-              :cx="p.x"
-              :cy="p.y"
-              r="2.6"
-              stroke="#0a1020"
-              stroke-width="1.4"
-            />
-          </g>
+          <path :d="path(s.values)" fill="none" :stroke="s.color" stroke-width="2.2" stroke-linecap="round" />
         </g>
       </svg>
     </div>
@@ -160,9 +131,4 @@ const xLabels = computed(() => {
 .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: #6b7280; margin-top: 6px; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
 .legend .unit { margin-left: auto; color: #98a2b3; }
-
-.chart-wrap.dark .yaxis,
-.chart-wrap.dark .xaxis { color: #5f82a8; }
-.chart-wrap.dark .legend { color: #8fb0d2; }
-.chart-wrap.dark .legend .unit { color: #5f82a8; }
 </style>
