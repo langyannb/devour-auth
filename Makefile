@@ -23,7 +23,7 @@ web-build: web-assets
 seed:
 	go run ./cmd/devour-authd seed
 
-# 建首个管理员（随机密码 + TOTP 秘钥只打印一次）
+# 建首个管理员（密码从 stdin 输入）
 dev-init:
 	go run ./cmd/devour-authd init-admin
 
