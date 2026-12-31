@@ -170,11 +170,25 @@ make deploy HOST=root@43.248.184.131
 4. 替换、`systemctl restart`。
 5. `curl -fsS http://127.0.0.1:6760/healthz`，失败自动回滚并退出非零。
 
-热更新包默认写入数据库同目录的 `updates/`。生产可用
-`DEVOUR_UPDATE_DIR=/data/devour-auth/updates` 放到独立数据卷；目录权限 `0700`。
-升级前备份数据库即可保留发布记录，包文件与二进制分开备份。后台删除停用的热更新
-发布会同步删除本地文件；启用中的发布或被其他发布复用的文件不能删除。反向代理给
-验证后台的单请求上限至少放到 70 MB，否则 43 MB 左右的大本体上传会返回 413。
+### 热更新存储
+
+1. 准备独立雨云 ROS 私有桶，允许管理站点跨域 `PUT`、`Content-Type`。只给
+   `devour-updates/staging/` 设置一天过期，清除进程重启、放弃上传等留下的临时包。
+   发布区 `devour-updates/objects/` 不能自动过期。
+2. 将 `.env.example` 中五个 `DEVOUR_ROS_*` 配置项放到 root 专属的
+   `EnvironmentFile`（0600）。使用 HTTPS S3 源站根地址，不含桶名，使用桶级密钥，
+   不传控制台 PAT。用相同环境运行 `devour-authd check-ros`，在两个前缀分别写入、
+   授权回读、验证匿名访问被拒并清理探针。检查首页、管理登录页和静态资源后再上线。
+3. 后台通过 `/admin/api/update-releases/prepare` 取得 10 分钟有效的临时 PUT 地址，
+   直传后向原发布接口提交 `upload_id` 和表单。服务重启或超时后重新上传。
+   原 multipart 上传仍兼容，校验时使用 `DEVOUR_UPDATE_DIR` 临时文件，代理上限至少 70 MB。
+   云端异常会拒绝新发布，不降级本地存储。下载仍经验证服务器，保留设备权限校验。
+4. 所有 ROS 配置均为空才使用本地模式。原本地包默认保留在数据库旁的 `updates/`，
+   独立备份数据库、本地文件和云端对象。回退到不支持 ROS 的旧程序前，先停用云端发布，
+   确认有可用本地版本。已有云端包时不能直接换桶或清空配置。
+
+真实桶联调使用隔离数据库和模拟 ELF，显式设置 `DEVOUR_ROS_TEST=1`、
+`DEVOUR_ROS_TEST_ORIGIN` 为管理站点来源并运行 `go test -count=1 -run TestROSIntegration ./internal/httpapi`。
 
 **不做自动 CD。** 只有本地验证通过才手动部署。
 

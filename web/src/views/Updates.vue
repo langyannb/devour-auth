@@ -19,6 +19,7 @@ interface UpdateTarget {
 interface UpdateRelease {
   id: number
   artifact_id: number
+  storage: 'local' | 'ros'
   component: 'body' | 'plugin'
   channel: 'test' | 'production'
   version: string
@@ -37,6 +38,7 @@ const releases = ref<UpdateRelease[]>([])
 const targets = ref<UpdateTarget[]>([])
 const loading = ref(false)
 const busy = ref(false)
+const uploadStatus = ref('')
 const err = ref('')
 const notice = ref('')
 const artifactInput = ref<HTMLInputElement | null>(null)
@@ -115,8 +117,8 @@ function chooseArtifact(event: Event) {
 
 async function publish() {
   const file = artifactInput.value?.files?.[0]
-  if (!file) {
-    err.value = '请选择 ARM64 .so 安装包'
+  if (!file || file.size < 20 || file.size > 64 * 1024 * 1024 || !/\.so$/i.test(file.name)) {
+    err.value = '请选择不超过 64 MB 的 ARM64 .so 安装包'
     return
   }
   if (!form.value.version.trim()) {
@@ -138,10 +140,39 @@ async function publish() {
   data.set('required', form.value.required ? '1' : '0')
   data.set('notes', form.value.notes)
   data.set('targets', form.value.channel === 'test' ? form.value.targets.join(',') : '')
-  data.set('artifact', file, file.name)
   try {
-    await api.upload<UpdateRelease>('/admin/api/update-releases', data)
-    notice.value = `${form.value.channel === 'test' ? '测试' : '正式'}包 ${form.value.version.trim()} 已发布`
+    uploadStatus.value = '准备上传…'
+    const ticket = await api.post<{storage: 'local'} | {storage: 'ros'; url: string; upload_id: string}>(
+      '/admin/api/update-releases/prepare', { name: file.name, size: file.size },
+    )
+    if (ticket.storage === 'ros') {
+      uploadStatus.value = '直传雨云…'
+      if (crypto.subtle) {
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+        data.set('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 540000)
+      try {
+        const res = await fetch(ticket.url, {
+          method: 'PUT', body: file, credentials: 'omit', referrerPolicy: 'no-referrer',
+          redirect: 'error', signal: controller.signal, headers: { 'Content-Type': 'application/octet-stream' },
+        })
+        if (!res.ok) throw new Error()
+      } catch {
+        throw new Error('雨云直传失败，请检查网络和存储桶跨域配置后重试')
+      } finally {
+        clearTimeout(timer)
+      }
+      data.set('upload_id', ticket.upload_id)
+    } else if (ticket.storage === 'local') {
+      data.set('artifact', file, file.name)
+    } else {
+      throw new Error('存储配置异常')
+    }
+    uploadStatus.value = '校验并发布…'
+    const result = await api.upload<UpdateRelease>('/admin/api/update-releases', data)
+    notice.value = `${result.channel === 'test' ? '测试' : '正式'}包 ${result.version} 已发布`
     form.value.version = ''
     form.value.notes = ''
     form.value.targets = []
@@ -151,6 +182,7 @@ async function publish() {
   } catch (e) {
     err.value = (e as Error).message
   } finally {
+    uploadStatus.value = ''
     busy.value = false
   }
 }
@@ -334,7 +366,7 @@ onMounted(load)
         </div>
         <div class="publish-foot">
           <n-checkbox v-model:checked="form.required">强制更新，下载完成后阻止继续进入功能</n-checkbox>
-          <n-button type="primary" :loading="busy" @click="publish">上传并发布</n-button>
+          <n-button type="primary" :loading="busy" @click="publish">{{ uploadStatus || '上传并发布' }}</n-button>
         </div>
       </section>
 
@@ -354,6 +386,7 @@ onMounted(load)
           <div class="release-head">
             <div class="version-line">
               <span class="version">v{{ row.version }}</span>
+              <n-tag size="small" :bordered="false">{{ row.storage === 'ros' ? '雨云 ROS' : '服务器本地' }}</n-tag>
               <n-tag size="small" :bordered="false">
                 {{ row.component === 'body' ? '本体' : '插件' }}
               </n-tag>

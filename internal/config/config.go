@@ -4,6 +4,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/langyannb/devour-auth/internal/ros"
 )
 
 type Config struct {
@@ -19,6 +21,7 @@ type Config struct {
 	UnbindHost   string // DEVOUR_UNBIND_HOST，可选；空 = 不按 Host 限制
 	BackupDir    string // DEVOUR_BACKUP_DIR，备份目录（安全体检用）
 	UpdateDir    string // DEVOUR_UPDATE_DIR，热更新包本地存储目录
+	ROS          ros.Config
 }
 
 func Load() Config {
@@ -36,6 +39,13 @@ func Load() Config {
 		UnbindHost:   envOr("DEVOUR_UNBIND_HOST", ""),
 		BackupDir:    envOr("DEVOUR_BACKUP_DIR", "/var/backups/devour"),
 		UpdateDir:    envOr("DEVOUR_UPDATE_DIR", filepath.Join(filepath.Dir(dbPath), "updates")),
+		ROS: ros.Config{
+			Endpoint:  os.Getenv("DEVOUR_ROS_ENDPOINT"),
+			Region:    os.Getenv("DEVOUR_ROS_REGION"),
+			Bucket:    os.Getenv("DEVOUR_ROS_BUCKET"),
+			AccessKey: os.Getenv("DEVOUR_ROS_ACCESS_KEY"),
+			SecretKey: os.Getenv("DEVOUR_ROS_SECRET_KEY"),
+		},
 	}
 }
 
