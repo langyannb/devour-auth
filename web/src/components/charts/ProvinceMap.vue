@@ -7,9 +7,7 @@ interface Item {
   ips: number
 }
 
-const props = withDefaults(defineProps<{ items: Item[]; theme?: 'light' | 'dark' }>(), { theme: 'light' })
-
-const isDark = computed(() => props.theme === 'dark')
+const props = defineProps<{ items: Item[] }>()
 
 // 方块地图：按大致方位摆放，不用真实边界（省份 GeoJSON 来源许可太乱）。
 // [列, 行]，从 1 开始。
@@ -33,26 +31,15 @@ const tiles = computed(() =>
     const item = byName.value.get(name)
     const logins = item?.logins ?? 0
     const ratio = logins / max.value
-    const dark = isDark.value
-    const bg = dark
-      ? logins === 0
-        ? 'rgba(14, 28, 50, 0.85)'
-        : `rgba(34, 211, 238, ${(0.16 + ratio * 0.62).toFixed(2)})`
-      : logins === 0
-        ? '#f2f5f4'
-        : `rgba(24, 160, 88, ${(0.12 + ratio * 0.78).toFixed(2)})`
-    const color = dark
-      ? ratio > 0.45
-        ? '#04121f'
-        : logins === 0
-          ? '#3a5578'
-          : '#a5e9f5'
-      : ratio > 0.5
-        ? '#ffffff'
-        : logins === 0
-          ? '#b6c0bb'
-          : '#0b3d26'
-    return { name, col, row, logins, ips: item?.ips ?? 0, bg, color }
+    return {
+      name,
+      col,
+      row,
+      logins,
+      ips: item?.ips ?? 0,
+      bg: logins === 0 ? '#f2f5f4' : `rgba(24, 160, 88, ${(0.12 + ratio * 0.78).toFixed(2)})`,
+      color: ratio > 0.5 ? '#ffffff' : logins === 0 ? '#b6c0bb' : '#0b3d26',
+    }
   }),
 )
 
@@ -66,7 +53,7 @@ const other = computed(() => {
 </script>
 
 <template>
-  <div class="map" :class="{ dark: isDark }">
+  <div class="map">
     <div class="grid" role="img" aria-label="按省份的登录来源分布">
       <div
         v-for="t in tiles"
@@ -128,30 +115,4 @@ const other = computed(() => {
   .name { font-size: 9px; }
   .num { font-size: 10px; }
 }
-
-.map.dark {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: visible;
-}
-.map.dark .grid {
-  flex: 1;
-  /* 面板 300 高时网格约 280×218，比正方便于放下三字省名。 */
-  aspect-ratio: 9 / 7;
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  align-self: center;
-  margin: 0 auto;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  grid-template-rows: repeat(9, minmax(0, 1fr));
-  gap: 3px;
-}
-.map.dark .tile { padding: 0; gap: 0; box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.08); }
-.map.dark .name { font-size: 9px; line-height: 1.1; }
-.map.dark .num { font-size: 9px; line-height: 1.1; }
-.map.dark .foot { flex: 0 0 auto; width: 100%; color: #5f82a8; }
-.map.dark .legend i.lo { background: rgba(34, 211, 238, 0.16); }
-.map.dark .legend i.hi { background: rgba(34, 211, 238, 0.85); }
 </style>

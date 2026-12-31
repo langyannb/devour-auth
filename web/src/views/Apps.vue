@@ -159,7 +159,7 @@ onMounted(load)
           <n-input v-model:value="tenantForm.password" type="password" show-password-on="click" placeholder="由你直接设置" />
         </n-form-item>
       </n-form>
-      <p style="margin: 0 0 12px; font-size: 12px; color: var(--dv-dim)">
+      <p style="margin: 0 0 12px; font-size: 12px; color: #667085">
         会一次建好：应用、绑定该应用的管理员、开放接口密钥。管理员密码由你填写；API 密钥随时能在「对接信息」查看。
       </p>
       <n-space justify="end">
@@ -170,7 +170,7 @@ onMounted(load)
 
     <n-modal :show="tenant !== null" preset="card" title="已开通，复制发给对方" style="width: min(620px, 94vw)"
       @update:show="(v: boolean) => { if (!v) tenant = null }">
-      <p style="margin: 0 0 10px; font-size: 12px; color: var(--dv-amber)">管理员密码不会再次显示；API 密钥随时可在「对接信息」查看。</p>
+      <p style="margin: 0 0 10px; font-size: 12px; color: #c2410c">管理员密码不会再次显示；API 密钥随时可在「对接信息」查看。</p>
       <pre class="onboard">{{ tenantText }}</pre>
       <n-space justify="end" style="margin-top: 12px">
         <n-button @click="tenant = null">关闭</n-button>
@@ -199,8 +199,8 @@ onMounted(load)
   overflow: auto;
   padding: 14px;
   border-radius: 10px;
-  background: var(--dv-bg-soft);
-  border: 1px solid var(--dv-line);
+  background: #fafafa;
+  border: 1px solid rgba(18, 21, 28, 0.08);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.8;

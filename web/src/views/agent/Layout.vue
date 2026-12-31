@@ -11,9 +11,6 @@ const who = rawWho.split(' · ')[0]
 const initial = (who || 'A').slice(0, 1).toUpperCase()
 const active = computed(() => router.currentRoute.value.path)
 const title = computed(() => (router.currentRoute.value.meta.title as string | undefined) ?? '')
-// 大屏页（看板 / 数据 / 账单）放开内容宽度，让深色底铺满；其它页保持阅读宽度。
-const wide = ['/dashboard', '/analytics', '/billing']
-const contentMax = computed(() => (wide.includes(router.currentRoute.value.path) ? 2000 : 1180))
 
 const menu: MenuOption[] = [
   { label: '概览', key: '/dashboard' },
@@ -44,7 +41,6 @@ async function logout() {
 </script>
 
 <template>
-  <!-- 深色外壳沿用共用 PortalShell（与 admin 同一套 --dv-* 色板），这里只给代理端菜单与宽度 -->
   <PortalShell
     :menu="menu"
     :active="active"
@@ -52,7 +48,7 @@ async function logout() {
     :who="rawWho || who"
     :initial="initial"
     :sider-width="220"
-    :content-max="contentMax"
+    :content-max="1180"
     @select="onMenu"
     @logout="logout"
   >

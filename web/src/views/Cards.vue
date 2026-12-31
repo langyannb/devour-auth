@@ -73,7 +73,7 @@ const columns = computed<DataTableColumns<Card>>(() => [
     width: 210,
     render: (r) =>
       h('a', {
-        style: 'color:var(--dv-cyan);cursor:pointer;font-family:monospace',
+        style: 'color:#4f46e5;cursor:pointer;font-family:monospace',
         onClick: () => router.push(`/cards/${r.id}`),
       }, r.kami),
   },
@@ -254,7 +254,7 @@ onMounted(load)
   <div>
     <n-space style="margin-bottom: 12px" :wrap="true">
       <n-input v-model:value="kami" placeholder="卡密包含" style="width: 200px" clearable @keyup.enter="search" />
-      <select v-model="status" style="padding: 0 8px; height: 34px; border-radius: 3px; border: 1px solid var(--dv-line); background: var(--dv-bg-soft); color: var(--dv-text)">
+      <select v-model="status" style="padding: 0 8px; height: 34px; border-radius: 3px; border: 1px solid #dcdfe6">
         <option value="">全部状态</option>
         <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option>
       </select>
@@ -326,13 +326,13 @@ onMounted(load)
   flex-wrap: wrap;
   margin-bottom: 12px;
   padding: 10px 12px;
-  background: var(--dv-bg-soft);
-  border: 1px solid var(--dv-line);
+  background: #fff;
+  border: 1px solid #eee;
   border-radius: 6px;
 }
 .bulk-label {
   font-size: 13px;
-  color: var(--dv-dim);
+  color: #666;
 }
 .batch-bar {
   display: flex;
@@ -342,8 +342,8 @@ onMounted(load)
   padding: 10px 12px;
   margin-bottom: 12px;
   border-radius: 8px;
-  background: rgba(34, 211, 238, 0.08);
+  background: #eef2ff;
   font-size: 13px;
-  color: var(--dv-cyan);
+  color: #4338ca;
 }
 </style>

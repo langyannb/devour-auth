@@ -68,13 +68,13 @@ onMounted(load)
         <span>用户名：{{ me.username }}</span>
         <span>角色：{{ me.role }}</span>
       </div>
-      <p style="margin: 12px 0 0; color: var(--dv-dim); font-size: 13px">
+      <p style="margin: 12px 0 0; color: #667085; font-size: 13px">
         管理账号使用普通密码登录，不再要求 TOTP、恢复码或业务操作二次验证。
       </p>
     </n-card>
 
     <n-card title="运营策略" size="small" style="margin-bottom: 16px">
-      <p style="margin: 0; color: var(--dv-dim); font-size: 13px">
+      <p style="margin: 0; color: #667085; font-size: 13px">
         卡密验证、设备/IP 验证、解绑策略在「运营」页统一管理；代理、价格和财务功能保持不变。
       </p>
     </n-card>
@@ -87,7 +87,7 @@ onMounted(load)
           <span>下次</span>
           <span>说明</span>
         </div>
-        <div v-if="opsRows.length === 0" style="color: var(--dv-dim); padding: 8px 0">暂无状态</div>
+        <div v-if="opsRows.length === 0" style="color: #667085; padding: 8px 0">暂无状态</div>
         <div v-for="row in opsRows" :key="row.name" class="ops-row">
           <span>{{ row.name }}</span>
           <span class="ops-time">{{ row.last }}</span>
@@ -101,9 +101,9 @@ onMounted(load)
 
 <style scoped>
 .ops-table { overflow-x: auto; }
-.ops-row { display: grid; grid-template-columns: 72px 132px 132px minmax(160px, 1fr); gap: 8px; align-items: center; padding: 8px 0; font-size: 13px; border-bottom: 1px solid var(--dv-line); min-width: 520px; }
+.ops-row { display: grid; grid-template-columns: 72px 132px 132px minmax(160px, 1fr); gap: 8px; align-items: center; padding: 8px 0; font-size: 13px; border-bottom: 1px solid rgba(18, 21, 28, 0.08); min-width: 520px; }
 .ops-row:last-child { border-bottom: none; }
-.ops-head { color: var(--dv-dim); font-weight: 500; }
+.ops-head { color: #667085; font-weight: 500; }
 .ops-time { font-variant-numeric: tabular-nums; }
-.ops-note { color: var(--dv-dim); }
+.ops-note { color: #667085; }
 </style>
