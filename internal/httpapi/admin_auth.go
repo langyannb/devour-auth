@@ -108,16 +108,11 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expires := now.Add(adminAbsTimeout).Unix()
-	sessID, err := s.st.CreateAdminSession(ctx, a.ID, auth.HashToken(token), csrf,
-		ip, truncate(r.UserAgent(), 200), now.Unix(), expires)
-	if err != nil {
+	if _, err := s.st.CreateAdminSession(ctx, a.ID, auth.HashToken(token), csrf,
+		ip, truncate(r.UserAgent(), 200), now.Unix(), expires); err != nil {
 		s.log.Error("创建会话失败", "err", err)
 		writeErr(w, http.StatusInternalServerError, CodeInternal, "服务内部错误")
 		return
-	}
-	// 新登录踢旧会话
-	if err := s.st.RevokeOtherAdminSessions(ctx, a.ID, sessID, now.Unix()); err != nil {
-		s.log.Error("踢旧会话失败", "err", err)
 	}
 	s.lim.Reset("admin:login:acct:" + req.Username)
 	s.setAdminCookie(w, r, token, expires)

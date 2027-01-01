@@ -717,7 +717,8 @@ Vue 3 + TypeScript + Vite + Naive UI + Pinia + ECharts，构建产物 embed 进 
 - 密码 argon2id，最少 12 位；创建账号和重置密码时管理员直接输入，不生成随机密码。
 - 不保存或校验 TOTP 与恢复码，后台登录只校验账号密码。
 - 失败 5 次锁 15 分钟，按账号 + IP 双维度。
-- 会话空闲 7 天、绝对 30 天；退出或重置密码会吊销旧会话。
+- 会话空闲 7 天、绝对 30 天。同一管理员可同时登录多台设备；退出只吊销当前会话，
+  重置密码或显式吊销全部会话才会让该账号的其他登录失效。
 - Cookie：`HttpOnly`、`SameSite=Strict`，配 CSRF 双提交；HTTPS（含本机反代 `X-Forwarded-Proto`）
   时用 `__Host-` 前缀 + `Secure`，纯 HTTP 直连时去掉前缀与 `Secure`，否则浏览器拒收。
 
