@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -146,6 +147,105 @@ func (s *Store) CardByKamiTx(ctx context.Context, tx *sql.Tx, appID int64, kami 
 		return Card{}, ErrNotFound
 	}
 	return c, err
+}
+
+// DeleteCard 永久删除卡密及其设备、会话、日志和额度残留；审计记录另表保留。
+func (s *Store) DeleteCard(ctx context.Context, appID, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM cards WHERE id=? AND app_id=?`, id, appID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	if err := deleteCardRowsTx(ctx, tx, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM cards WHERE id=? AND app_id=?`, id, appID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func deleteCardRowsTx(ctx context.Context, tx *sql.Tx, id int64) error {
+	for _, query := range []string{
+		`DELETE FROM client_log_chunks WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
+		`DELETE FROM client_profiles WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
+		`DELETE FROM events WHERE card_id=? OR device_id IN (SELECT id FROM devices WHERE card_id=?)`,
+	} {
+		if _, err := tx.ExecContext(ctx, query, id, id); err != nil {
+			return err
+		}
+	}
+	for _, query := range []string{
+		`DELETE FROM sessions WHERE card_id=?`,
+		`DELETE FROM devices WHERE card_id=?`,
+		`DELETE FROM card_entitlements WHERE card_id=?`,
+		`DELETE FROM entitlement_usage WHERE card_id=?`,
+		`DELETE FROM trial_claims WHERE card_id=?`,
+		`DELETE FROM refresh_history WHERE card_id=?`,
+	} {
+		if _, err := tx.ExecContext(ctx, query, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) DeleteCardsByScope(ctx context.Context, appID int64, scope string) (int64, error) {
+	where, ok := cardScopeWhere(scope)
+	if !ok {
+		return 0, fmt.Errorf("范围不合法")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id FROM cards WHERE app_id=?`+where, appID)
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if err := deleteCardRowsTx(ctx, tx, id); err != nil {
+			return 0, err
+		}
+	}
+	if len(ids) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM cards WHERE id IN (`+placeholders+`)`, args...); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return int64(len(ids)), nil
 }
 
 type CardFilter struct {

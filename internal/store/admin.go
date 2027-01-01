@@ -150,14 +150,6 @@ func (s *Store) RevokeAdminSession(ctx context.Context, id, now int64) error {
 	return err
 }
 
-// RevokeOtherAdminSessions 新登录踢掉该账号的旧会话（design.md 16.1）。
-func (s *Store) RevokeOtherAdminSessions(ctx context.Context, adminID, keepID, now int64) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE admin_sessions SET revoked_at = ?
-		  WHERE admin_id = ? AND id != ? AND revoked_at IS NULL`, now, adminID, keepID)
-	return err
-}
-
 func (s *Store) SetAdminReauth(ctx context.Context, sessionID, until int64) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE admin_sessions SET reauth_until = ? WHERE id = ?`, until, sessionID)

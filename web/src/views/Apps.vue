@@ -15,10 +15,10 @@ const showCreate = ref(false)
 const busy = ref(false)
 const form = ref({ code: '', name: '' })
 
-// 一键开通开发者：应用 + 管理员 + 开放接口密钥，结果一次性展示
+// 一键开通开发者：应用 + 管理员 + 开放接口密钥
 interface Tenant {
   app: { id: number; code: string; name: string }
-  admin: { username: string; password: string; recovery_codes: string[] }
+  admin: { username: string }
   api_key: { key_id: string; secret: string; scopes: string }
 }
 const showTenant = ref(false)
@@ -35,7 +35,7 @@ function buildTenantText(t: Tenant) {
     '',
     `管理端：${adminLoginURL}`,
     `用户名：${t.admin.username}`,
-    `密码：${t.admin.password}`,
+    '密码：开通时由你填写，不会再次显示',
     '',
     `应用 code：${t.app.code}`,
     `客户端登录请求要带 "app": "${t.app.code}"`,
@@ -46,9 +46,6 @@ function buildTenantText(t: Tenant) {
     `签名规则见对接文档（hmac_sha256，method/path/ts/nonce/body）`,
     '',
     '对接文档：代码仓库 docs/integration.md（客户端第 3 节、开放 API 第 7 节）',
-    '',
-    '恢复码（找回账号用，各只能用一次）：',
-    ...t.admin.recovery_codes,
   ]
   return lines.join('\n')
 }
@@ -158,13 +155,12 @@ onMounted(load)
         <n-form-item label="管理员用户名">
           <n-input v-model:value="tenantForm.username" placeholder="friend-dev" />
         </n-form-item>
-        <n-form-item label="密码（留空自动生成）">
-          <n-input v-model:value="tenantForm.password" placeholder="留空则随机生成" />
+        <n-form-item label="管理员密码（至少 12 位）">
+          <n-input v-model:value="tenantForm.password" type="password" show-password-on="click" placeholder="由你直接设置" />
         </n-form-item>
       </n-form>
-      <p style="margin: 0 0 12px; font-size: 12px; color: var(--dv-dim)">
-        会一次建好：应用、绑定该应用的管理员（不需要动态验证码）、开放接口密钥。
-        密码只显示这一次，密钥随时能在「对接信息」查看。
+      <p style="margin: 0 0 12px; font-size: 12px; color: #667085">
+        会一次建好：应用、绑定该应用的管理员、开放接口密钥。管理员密码由你填写；API 密钥随时能在「对接信息」查看。
       </p>
       <n-space justify="end">
         <n-button @click="showTenant = false">取消</n-button>
@@ -174,7 +170,7 @@ onMounted(load)
 
     <n-modal :show="tenant !== null" preset="card" title="已开通，复制发给对方" style="width: min(620px, 94vw)"
       @update:show="(v: boolean) => { if (!v) tenant = null }">
-      <p style="margin: 0 0 10px; font-size: 12px; color: var(--dv-amber)">密码和恢复码只显示这一次；API 密钥随时可在「对接信息」查看。</p>
+      <p style="margin: 0 0 10px; font-size: 12px; color: #c2410c">管理员密码不会再次显示；API 密钥随时可在「对接信息」查看。</p>
       <pre class="onboard">{{ tenantText }}</pre>
       <n-space justify="end" style="margin-top: 12px">
         <n-button @click="tenant = null">关闭</n-button>
@@ -203,8 +199,8 @@ onMounted(load)
   overflow: auto;
   padding: 14px;
   border-radius: 10px;
-  background: var(--dv-bg-soft);
-  border: 1px solid var(--dv-line);
+  background: #fafafa;
+  border: 1px solid rgba(18, 21, 28, 0.08);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.8;

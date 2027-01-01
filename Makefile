@@ -23,7 +23,7 @@ web-build: web-assets
 seed:
 	go run ./cmd/devour-authd seed
 
-# 建首个管理员（随机密码 + TOTP 秘钥只打印一次）
+# 建首个管理员（密码从 stdin 输入）
 dev-init:
 	go run ./cmd/devour-authd init-admin
 
@@ -52,7 +52,7 @@ check-host:
 
 deploy: check-host build-linux-amd64
 	scp $(BIN)-linux-amd64 $(HOST):$(REMOTE_DIR)/devour-authd.new
-	ssh $(HOST) 'set -e; cd $(REMOTE_DIR); cp -p devour-authd devour-authd.prev; chmod 755 devour-authd.new; mv devour-authd.new devour-authd; systemctl restart devour-authd; sleep 2; if ! curl -fsS http://127.0.0.1:6760/healthz; then cp -p devour-authd.prev devour-authd; systemctl restart devour-authd; echo "健康检查失败，已回滚"; exit 1; fi; systemctl is-active devour-authd'
+	ssh $(HOST) 'set -e; cd $(REMOTE_DIR); cp -p devour-authd devour-authd.prev; chmod 755 devour-authd.new; mv devour-authd.new devour-authd; systemctl restart devour-authd; sleep 2; if ! curl -fsS http://127.0.0.1:16760/healthz; then cp -p devour-authd.prev devour-authd; systemctl restart devour-authd; echo "健康检查失败，已回滚"; exit 1; fi; systemctl is-active devour-authd'
 	@echo "已发布到 $(HOST)"
 
 clean:

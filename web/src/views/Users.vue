@@ -171,7 +171,7 @@ const columns: DataTableColumns<UserRow> = [
     render: (r) => h(NSpace, { size: 4, vertical: true }, {
       default: () => [
         h(NTag, { size: 'small', type: statusType(r), bordered: false }, { default: () => statusText(r) }),
-        h('span', { style: 'font-size: 12px; color: var(--dv-dim)' },
+        h('span', { style: 'font-size: 12px; color: #667085' },
           formatExpiry(r.kind, r.expire_at)),
       ],
     }),
@@ -235,19 +235,19 @@ onMounted(load)
       <n-drawer-content title="用户详情与日志" closable>
         <template v-if="drawer.row">
           <n-space vertical :size="4" style="margin-bottom: 14px; font-size: 13px">
-            <div><span style="color: var(--dv-dim)">球球用户名：</span>{{ drawer.row.game_name || '—' }}</div>
-            <div><span style="color: var(--dv-dim)">球球号：</span>{{ drawer.row.game_id || '—' }}</div>
-            <div><span style="color: var(--dv-dim)">卡密：</span>{{ drawer.row.kami }}</div>
-            <div><span style="color: var(--dv-dim)">设备码：</span>{{ drawer.row.fingerprint }}</div>
+            <div><span style="color: #667085">球球用户名：</span>{{ drawer.row.game_name || '—' }}</div>
+            <div><span style="color: #667085">球球号：</span>{{ drawer.row.game_id || '—' }}</div>
+            <div><span style="color: #667085">卡密：</span>{{ drawer.row.kami }}</div>
+            <div><span style="color: #667085">设备码：</span>{{ drawer.row.fingerprint }}</div>
             <div>
-              <span style="color: var(--dv-dim)">设备：</span>
+              <span style="color: #667085">设备：</span>
               {{ `${drawer.row.brand} ${drawer.row.model}`.trim() || '—' }}
               <span v-if="drawer.row.os"> · {{ drawer.row.os }}</span>
               <span v-if="drawer.row.app_version"> · 客户端 {{ drawer.row.app_version }}</span>
             </div>
             <div>
-              <span style="color: var(--dv-dim)">最近活跃：</span>{{ formatTs(drawer.row.last_seen) }}
-              <span style="color: var(--dv-dim)"> · 最近日志上报：</span>{{ formatTs(drawer.row.last_log_at) }}
+              <span style="color: #667085">最近活跃：</span>{{ formatTs(drawer.row.last_seen) }}
+              <span style="color: #667085"> · 最近日志上报：</span>{{ formatTs(drawer.row.last_log_at) }}
             </div>
           </n-space>
 
@@ -268,8 +268,8 @@ onMounted(load)
             </n-space>
             <pre v-if="drawer.content" class="log-view">{{ drawer.content }}</pre>
           </template>
-          <div v-else-if="drawer.loadingSessions" style="color: var(--dv-dim); font-size: 13px">加载中…</div>
-          <div v-else-if="!drawer.err" style="color: var(--dv-dim); font-size: 13px">该用户还没有上报日志</div>
+          <div v-else-if="drawer.loadingSessions" style="color: #667085; font-size: 13px">加载中…</div>
+          <div v-else-if="!drawer.err" style="color: #667085; font-size: 13px">该用户还没有上报日志</div>
         </template>
       </n-drawer-content>
     </n-drawer>
@@ -287,8 +287,9 @@ onMounted(load)
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #cfd6e0;
-  background: #12161c;
+  color: #333;
+  background: #fafafa;
+  border: 1px solid rgba(18, 21, 28, 0.08);
   border-radius: 8px;
 }
 </style>

@@ -14,8 +14,9 @@ func TestCreateTenant(t *testing.T) {
 	e := setup(t)
 	c, csrf := e.login(t, "admin", "11.1.1.1")
 
+	const tenantPassword = "tenant-long-password"
 	code, body := e.do(t, c, http.MethodPost, "/admin/api/tenants", csrf, "11.1.1.1",
-		`{"code":"tn","name":"测试开发者","username":"tn-dev"}`)
+		`{"code":"tn","name":"测试开发者","username":"tn-dev","password":"tenant-long-password"}`)
 	if code != http.StatusOK {
 		t.Fatalf("一键开通失败: %d %s", code, body)
 	}
@@ -27,7 +28,6 @@ func TestCreateTenant(t *testing.T) {
 			} `json:"app"`
 			Admin struct {
 				Username string `json:"username"`
-				Password string `json:"password"`
 			} `json:"admin"`
 			APIKey struct {
 				KeyID  string `json:"key_id"`
@@ -38,14 +38,14 @@ func TestCreateTenant(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Data.Admin.Password == "" || out.Data.APIKey.Secret == "" || out.Data.App.ID == 0 {
+	if out.Data.Admin.Username != "tn-dev" || out.Data.APIKey.Secret == "" || out.Data.App.ID == 0 {
 		t.Fatalf("凭据不完整: %s", body)
 	}
 
-	// 用返回的密码登录，账号应绑定到新应用
+	// 使用开通时直接设置的密码登录，账号应绑定到新应用
 	jar, _ := cookiejar.New(nil)
 	tc := &http.Client{Jar: jar}
-	loginBody := fmt.Sprintf(`{"username":"tn-dev","password":%q}`, out.Data.Admin.Password)
+	loginBody := fmt.Sprintf(`{"username":"tn-dev","password":%q}`, tenantPassword)
 	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/admin/api/login", strings.NewReader(loginBody))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "11.1.2.2")

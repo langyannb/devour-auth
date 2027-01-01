@@ -31,7 +31,8 @@ type env struct {
 func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -64,6 +65,7 @@ func setup(t *testing.T, tweak ...func(*httpapi.Options)) env {
 		TicketKey: priv,
 		AdminHost: "admin.test",
 		AgentHost: "agent.test",
+		DBPath:    dbPath,
 	}
 	for _, f := range tweak {
 		f(&opt)
@@ -155,6 +157,60 @@ func TestCSRFRequiredForWrites(t *testing.T) {
 	}
 }
 
+func TestAdminSessionsAreIndependent(t *testing.T) {
+	e := setup(t)
+	first, firstCSRF := e.login(t, "admin", "1.1.1.1")
+	second, secondCSRF := e.login(t, "admin", "1.1.1.1")
+	if firstCSRF == secondCSRF {
+		t.Fatal("不同登录会话不应共用 CSRF token")
+	}
+
+	type result struct {
+		code int
+		err  error
+	}
+	results := make(chan result, 2)
+	for _, client := range []*http.Client{first, second} {
+		go func(client *http.Client) {
+			req, err := http.NewRequest(http.MethodGet, e.ts.URL+"/admin/api/me", nil)
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			req.Header.Set("X-Forwarded-For", "1.1.1.1")
+			resp, err := client.Do(req)
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			resp.Body.Close()
+			results <- result{code: resp.StatusCode}
+		}(client)
+	}
+	for range 2 {
+		got := <-results
+		if got.err != nil || got.code != http.StatusOK {
+			t.Fatalf("并发管理端会话应同时可用: code=%d err=%v", got.code, got.err)
+		}
+	}
+
+	if code, _ := e.do(t, first, http.MethodPost, "/admin/api/logout", secondCSRF, "1.1.1.1", ""); code != http.StatusForbidden {
+		t.Fatalf("另一会话的 CSRF token 不得注销当前会话，得到 %d", code)
+	}
+	if code, _ := e.do(t, first, http.MethodPost, "/admin/api/logout", firstCSRF, "1.1.1.1", ""); code != http.StatusOK {
+		t.Fatalf("当前会话退出应成功，得到 %d", code)
+	}
+	if code, _ := e.do(t, first, http.MethodGet, "/admin/api/me", "", "1.1.1.1", ""); code != http.StatusUnauthorized {
+		t.Fatalf("已退出的会话应失效，得到 %d", code)
+	}
+	if code, _ := e.do(t, second, http.MethodGet, "/admin/api/me", "", "1.1.1.1", ""); code != http.StatusOK {
+		t.Fatalf("另一设备会话应继续可用，得到 %d", code)
+	}
+	if code, _ := e.do(t, second, http.MethodPost, "/admin/api/logout", secondCSRF, "1.1.1.1", ""); code != http.StatusOK {
+		t.Fatalf("第二个会话退出应成功，得到 %d", code)
+	}
+}
+
 // 验收项 9：operator 会话调 admin 专属接口 → 403。
 func TestOperatorCannotAdminOnlyRoutes(t *testing.T) {
 	e := setup(t)
@@ -164,6 +220,11 @@ func TestOperatorCannotAdminOnlyRoutes(t *testing.T) {
 		`{"code":"x","name":"x","kind":"forever"}`)
 	if code != http.StatusForbidden {
 		t.Fatalf("operator 改策略应 403，得到 %d %s", code, body)
+	}
+	code, body = e.do(t, c, http.MethodPost, "/admin/api/cards/batch?app_id=1", csrf, "2.2.2.2",
+		`{"ids":[1],"action":"delete"}`)
+	if code != http.StatusForbidden {
+		t.Fatalf("operator 批量删卡应 403，得到 %d %s", code, body)
 	}
 	// 只读接口允许
 	if code, _ := e.do(t, c, http.MethodGet, "/admin/api/cards", "", "2.2.2.2", ""); code != http.StatusOK {

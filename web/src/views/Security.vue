@@ -106,7 +106,7 @@ onMounted(load)
       <ul class="tips">
         <li>备份私钥不在服务器上，丢了就解不开备份——确认离线介质还在。</li>
         <li>管理端 cookie 只属于 admin 子域，代理端拿不到；换 IP 会立即失效。</li>
-        <li>敏感操作（改价、建代理、建密钥）需要登录后 5 分钟内的会话，超时会要求重新验证。</li>
+        <li>管理端使用普通密码登录和浏览器会话；不再要求 TOTP、恢复码或业务操作二次验证。</li>
       </ul>
     </n-card>
   </div>
@@ -119,29 +119,29 @@ onMounted(load)
   align-items: center;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--dv-line);
+  border-bottom: 1px solid rgba(18, 21, 28, 0.05);
   font-size: 14px;
 }
 .row:last-child {
   border-bottom: none;
 }
 .label {
-  color: var(--dv-dim);
+  color: #6b7280;
 }
 .v {
-  color: var(--dv-dim);
+  color: #4a5568;
   margin-left: 10px;
   font-size: 13px;
 }
 .err {
-  color: var(--dv-red);
+  color: #dc2626;
   font-size: 12px;
   padding: 4px 0 10px;
 }
 .tips {
   margin: 0;
   padding-left: 18px;
-  color: var(--dv-dim);
+  color: #5b6478;
   font-size: 13px;
   line-height: 1.9;
 }

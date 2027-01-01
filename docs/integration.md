@@ -17,7 +17,7 @@
 
 ## 0. 管理员：一键开通（推荐）
 
-管理端 → 应用 → **一键开通开发者**，填三样：应用名称、code、管理员用户名（密码留空会自动生成）。
+管理端 → 应用 → **一键开通开发者**，填应用名称、code、管理员用户名和管理员密码。
 
 一次建好并返回可复制的开通信息：
 
@@ -25,10 +25,10 @@
 - 管理员账号（绑定该应用，**不需要动态验证码**）
 - 开放接口密钥（`cards:read,cards:write,stats:read`）
 
-密码、恢复码、API secret 只在弹窗里出现一次，点「复制全部」发给对方即可。
-对方拿到就能直接登录和对接，不需要自己建任何东西。
+管理员密码由你直接输入，不生成随机密码或恢复码；API secret 可点「复制全部」发给对方。
+对方拿到账号和密码就能直接登录和对接，不需要自己建任何东西。
 
-> 接口版：`POST /admin/api/tenants`，参数 `{code, name, username, password?, scopes?}`，仅全局管理员可用。
+> 接口版：`POST /admin/api/tenants`，参数 `{code, name, username, password, scopes?}`，仅全局管理员可用。
 
 开通之后，对方登录管理端可以在「集成 → 对接信息」里自己查看应用 code、登录地址和
 开放接口密钥（secret 可显示/复制），并「一键复制全部」，不需要再来问你。
@@ -260,6 +260,60 @@ curl -X POST -H 'Authorization: Bearer <access_token>' https://43.248.184.131:67
 - 成功返回 `{"ok":true,"data":{"stored":true}}`；令牌过期/吊销按通用错误码处理，客户端等心跳刷新后再重试。
 - 管理端通过 `GET /admin/api/users`（`q` 匹配球球名/球球号/卡密/设备码）、
   `GET /admin/api/users/{device_id}/logs`、`GET /admin/api/users/{device_id}/logs/{session}` 查看。
+
+### 3.10 小壳本体热更新
+
+小壳（注入游戏的 `libmain.so`）在 `libil2cpp.so` 就绪后直接请求本体接口。请求不依赖
+卡密 Bearer，用 `X-Devour-Device` 传递客户端已有的设备码；服务端据此判断是否命中测试包。
+
+```http
+GET /v1/body/resolve?app=devour
+X-Devour-Device: <设备码>
+
+GET /v1/body/{release_id}/artifact?app=devour
+X-Devour-Device: <设备码>
+```
+
+- 当前设备码命中启用的测试 `body` 发布时优先返回测试包；否则返回最新启用的正式
+  `body` 发布。没有可用包时返回 `"release": null`。
+- 下载接口再次校验测试设备权限，返回 `application/octet-stream` 以及
+  `X-Devour-Sha256`、`X-Devour-Version`、`X-Devour-Channel`。
+- 小壳自动弹出底部居中的 `Devour` 下载窗口，不需要用户点击悬浮窗；下载结束后限制
+  大小、核对 SHA-256，写入 `.part` 临时文件并原子改成版本缓存，再 `dlopen` 加载。
+- 下载或校验失败时删除临时文件并加载本地上一版；成功后才替换 `active.json`。
+- 发布包只保存在验证服务器本地 `updates/`，不使用对象存储。后台删除停用包时会
+  同步删除物理文件；启用中或仍被其他发布复用的包不能删除。
+
+旧扩展插件仍保留兼容接口，两个接口都需要客户端 Bearer access；新客户端统一走
+`body` 本体接口。
+
+```http
+GET /v1/updates/resolve?host_version=1.0.0
+GET /v1/updates/{release_id}/artifact
+```
+
+解析成功且无可用版本时返回 `"release": null`；有版本时返回：
+
+```json
+{
+  "id": 12,
+  "channel": "test",
+  "version": "1.2.0",
+  "notes": "测试追踪稳定性",
+  "min_host_version": "1.0.0",
+  "sha256": "64位小写hex",
+  "file_size": 8192,
+  "required": false
+}
+```
+
+- 当前设备码命中启用的测试发布时优先返回测试包；否则返回最新启用的正式包。
+- 下载接口再次校验权限，并返回 `application/octet-stream`；响应头
+  `X-Devour-Sha256` 同时携带摘要。
+- 客户端必须限制大小为声明的 `file_size`、核对 SHA-256，并把 `.part` 文件原子改名；
+  摘要或大小不符时删除临时文件，不能覆盖当前可用插件。
+- `min_host_version` 高于客户端版本时不能安装。测试包提升为正式会在后台生成独立
+  `production` 发布记录，不修改原测试记录。
 
 ---
 

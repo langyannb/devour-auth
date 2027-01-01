@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { NSelect, type MenuOption } from 'naive-ui'
 import PortalShell from '../components/PortalShell.vue'
 import { adminAppID, api, getCSRF, getCurrentApp, markSignedOut, setCurrentApp, tryRestore } from '../api'
-import ReauthDialog from './ReauthDialog.vue'
 
 const router = useRouter()
-const route = useRoute()
-// 大屏页放开内容宽度；其它页保持原来的阅读宽度。
-const widePages = new Set(['/dashboard', '/analytics', '/finance', '/ops'])
-const contentMax = computed(() => (widePages.has(route.path) ? 2000 : 1360))
 const rawUser = sessionStorage.getItem('devour_user') ?? ''
 const user = rawUser.split(' · ')[0]
 const initial = (user || 'A').slice(0, 1).toUpperCase()
@@ -68,6 +63,7 @@ const fullMenu = computed<MenuOption[]>(() => [
     label: '运维',
     children: [
       { label: '运营', key: '/ops' },
+      { label: '热更新', key: '/updates' },
       { label: '日志', key: '/events' },
       { label: '审计', key: '/audit' },
       { label: '安全', key: '/security' },
@@ -155,7 +151,7 @@ onMounted(loadApps)
     :who="user"
     :initial="initial"
     :sider-width="232"
-    :content-max="contentMax"
+    :content-max="1360"
     @select="onMenu"
     @logout="logout"
   >
@@ -188,5 +184,4 @@ onMounted(loadApps)
       </transition>
     </router-view>
   </PortalShell>
-  <ReauthDialog />
 </template>
