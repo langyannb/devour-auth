@@ -77,29 +77,15 @@ func splitInt64(raw string) []int64 {
 	return out
 }
 
-func (s *Store) validateUpdateFingerprints(ctx context.Context, appID int64, fingerprints []string) error {
-	for _, fingerprint := range fingerprints {
-		var count int64
-		if err := s.db.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM devices d JOIN cards c ON c.id = d.card_id
-			  WHERE d.fingerprint = ? AND c.app_id = ?`,
-			fingerprint, appID).Scan(&count); err != nil {
-			return err
-		}
-		if count == 0 {
-			return ErrNotFound
-		}
-	}
-	return nil
-}
+// 测试目标按设备码独立存在，不能要求当前仍有一条 cards/devices 记录：
+// 解绑、删卡或稳定设备码迁移后，历史目标仍须可保存，未来注册的设备码也
+// 可以提前授权。格式和去重由请求层校验，这里只约束测试发布不能为空。
+var ErrUpdateTargetsRequired = errors.New("测试发布至少需要一个设备码")
 
 func (s *Store) CreateUpdateRelease(ctx context.Context, artifact UpdateArtifact,
 	release UpdateRelease, targets []string) (int64, int64, error) {
 	if release.Channel == "test" && len(targets) == 0 {
-		return 0, 0, ErrNotFound
-	}
-	if err := s.validateUpdateFingerprints(ctx, release.AppID, targets); err != nil {
-		return 0, 0, err
+		return 0, 0, ErrUpdateTargetsRequired
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -341,9 +327,6 @@ func (s *Store) DeleteUpdateRelease(ctx context.Context, appID, id int64,
 // UpdateUpdateRelease 只修改策略与测试设备，不改安装包、版本号、频道和摘要。
 func (s *Store) UpdateUpdateRelease(ctx context.Context, appID, id int64, notes, minHost string,
 	required, active bool, targets []string) (bool, error) {
-	if err := s.validateUpdateFingerprints(ctx, appID, targets); err != nil {
-		return false, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -358,7 +341,7 @@ func (s *Store) UpdateUpdateRelease(ctx context.Context, appID, id int64, notes,
 		return false, err
 	}
 	if channel == "test" && len(targets) == 0 {
-		return false, ErrNotFound
+		return false, ErrUpdateTargetsRequired
 	}
 	requiredInt, activeInt := 0, 0
 	if required {
