@@ -427,7 +427,7 @@ func (s *Service) Status(ctx context.Context, accessToken, ip, ua string) (Sessi
 
 // ---------- 刷新 ----------
 
-func (s *Service) Refresh(ctx context.Context, refreshToken, ip, ua string) (SessionView, error) {
+func (s *Service) Refresh(ctx context.Context, refreshToken, fingerprint, ip, ua string) (SessionView, error) {
 	now := s.now()
 	tx, err := s.st.DB().BeginTx(ctx, nil)
 	if err != nil {
@@ -474,6 +474,24 @@ func (s *Service) Refresh(ctx context.Context, refreshToken, ip, ua string) (Ses
 	}
 	if err := checkUsable(row, now.Unix()); err != nil {
 		return SessionView{}, err
+	}
+	if fingerprint != "" {
+		device, err := s.st.DeviceByIDTx(ctx, tx, sess.DeviceID)
+		if err != nil {
+			return SessionView{}, err
+		}
+		if fingerprint != device.Fingerprint {
+			// 设备码升级只允许迁移本次会话原本占用的绑定；不能凭 refresh
+			// token 抢占其它在线设备，也先不引入新的设备名额。
+			if _, err := s.st.RebindFingerprintTx(
+				ctx, tx, row.ID, device.ID, fingerprint, now.Unix()); err != nil {
+				if errors.Is(err, store.ErrConflict) {
+					return SessionView{}, apierr.New(apierr.DeviceMismatch,
+						"设备码与已绑定设备冲突")
+				}
+				return SessionView{}, err
+			}
+		}
 	}
 
 	access, err := auth.NewToken()
