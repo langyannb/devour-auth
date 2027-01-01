@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,16 +13,22 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/langyannb/devour-auth/internal/ros"
 	"github.com/langyannb/devour-auth/internal/store"
 )
 
 const (
-	maxUpdateArtifactBytes = 64 << 20
+	maxUpdateArtifactBytes = ros.MaxSize
 	maxMultipartOverhead   = 1 << 20
 )
 
 func updateReleaseJSON(r store.UpdateRelease) map[string]any {
+	storage := "local"
+	if strings.HasPrefix(r.Artifact.StorageName, ros.Objects) {
+		storage = "ros"
+	}
 	targets := r.TargetFingerprints
 	if targets == nil {
 		targets = []string{}
@@ -29,6 +36,7 @@ func updateReleaseJSON(r store.UpdateRelease) map[string]any {
 	return map[string]any{
 		"id": r.ID, "app_id": r.AppID, "artifact_id": r.ArtifactID,
 		"component": r.Artifact.Component,
+		"storage":   storage,
 		"channel":   r.Channel, "version": r.Version, "notes": r.Notes,
 		"min_host_version": r.MinHostVersion, "required": r.Required,
 		"active": r.Active, "target_fingerprints": targets,
@@ -116,6 +124,10 @@ func validateAarch64ELF(path string) error {
 		return err
 	}
 	defer f.Close()
+	return validateELFReader(f)
+}
+
+func validateELFReader(f io.Reader) error {
 	var header [20]byte
 	if _, err := io.ReadFull(f, header[:]); err != nil {
 		return fmt.Errorf("安装包过短")
@@ -154,10 +166,15 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	tempPath := filepath.Join(s.updateDir, "."+storageName+".part")
 	finalPath := filepath.Join(s.updateDir, storageName)
 	saved := false
+	cloud := false
 	defer func() {
+		_ = os.Remove(tempPath)
 		if !saved {
-			_ = os.Remove(tempPath)
-			_ = os.Remove(finalPath)
+			if cloud {
+				s.cleanupObject(storageName)
+			} else {
+				_ = os.Remove(finalPath)
+			}
 		}
 	}()
 
@@ -220,11 +237,16 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch name {
-		case "component", "channel", "version", "notes", "min_host_version", "required", "targets":
+		case "component", "channel", "version", "notes", "min_host_version", "required", "targets", "upload_id", "sha256":
 			fields[name] = strings.TrimSpace(string(value))
 		}
 	}
-	if digest == "" || originalName == "" || size == 0 {
+	uploadID := fields["upload_id"]
+	if uploadID != "" && (s.objects == nil || digest != "") {
+		writeErr(w, 400, CodeBadInput, "无效的直传请求")
+		return
+	}
+	if uploadID == "" && (digest == "" || originalName == "" || size == 0) {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, "缺少安装包")
 		return
 	}
@@ -269,7 +291,42 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	if channel == "production" {
 		targets = []string{}
 	}
-	if err := os.Rename(tempPath, finalPath); err != nil {
+	if s.objects != nil {
+		storageName = ros.Objects + storageName
+		if uploadID != "" {
+			p := s.takeUpload(r, uploadID, app.ID)
+			if p == nil {
+				writeErr(w, 400, CodeBadInput, "上传已失效，请重新上传")
+				return
+			}
+			defer s.cleanupObject(ros.Staging + uploadID)
+			originalName, size, digest = p.filename, p.size, fields["sha256"]
+			cloud = true
+			err = s.objects.Copy(r.Context(), ros.Staging+uploadID, storageName)
+		} else {
+			// Older clients send the original multipart request. Only spool it
+			// during validation; the permanent artifact still lives in ROS.
+			if err = s.checkBucket(r.Context()); err == nil {
+				var f *os.File
+				f, err = os.Open(tempPath)
+				if err == nil {
+					cloud = true
+					err = s.objects.Put(r.Context(), storageName, f, size, digest)
+					f.Close()
+				}
+			}
+		}
+		if err != nil {
+			internalErr(w, s.log, "保存雨云更新包失败", err)
+			return
+		}
+		actual, err := s.verifyObject(r.Context(), storageName, size)
+		if err != nil || (digest != "" && digest != actual) {
+			writeErr(w, 400, CodeBadInput, "雨云安装包校验失败，请检查 ARM64 ELF、大小和 SHA-256")
+			return
+		}
+		digest = actual
+	} else if err := os.Rename(tempPath, finalPath); err != nil {
 		internalErr(w, s.log, "提交安装包文件失败", err)
 		return
 	}
@@ -472,7 +529,15 @@ func (s *Server) deleteUpdateRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	removeArtifact := func(storageName string) error {
-		if storageName == "" || filepath.Base(storageName) != storageName {
+		if strings.HasPrefix(storageName, ros.Objects) {
+			if s.objects == nil {
+				return errors.New("未配置雨云对象存储")
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			return s.objects.Delete(ctx, storageName)
+		}
+		if storageName == "" || storageName == "." || storageName == ".." || filepath.Base(storageName) != storageName {
 			return fmt.Errorf("更新包文件路径非法")
 		}
 		path := filepath.Join(s.updateDir, storageName)
