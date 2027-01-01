@@ -345,8 +345,8 @@ func (s *Server) uploadUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	artifactID, releaseID, err := s.st.CreateUpdateRelease(r.Context(), artifact, release, targets)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusBadRequest, CodeBadInput, "测试目标设备码不存在或不属于当前应用")
+		if errors.Is(err, store.ErrUpdateTargetsRequired) {
+			writeErr(w, http.StatusBadRequest, CodeBadInput, "测试发布至少需要一个设备码")
 			return
 		}
 		internalErr(w, s.log, "创建热更新发布失败", err)
@@ -469,9 +469,8 @@ func (s *Server) editUpdateRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	hit, err := s.st.UpdateUpdateRelease(r.Context(), app.ID, id, req.Notes,
 		req.MinHostVersion, req.Required, req.Active, targets)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusBadRequest, CodeBadInput,
-			"测试发布至少指定一个有效设备，或发布记录不存在")
+	if errors.Is(err, store.ErrUpdateTargetsRequired) {
+		writeErr(w, http.StatusBadRequest, CodeBadInput, "测试发布至少需要一个设备码")
 		return
 	}
 	if err != nil {
