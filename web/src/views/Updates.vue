@@ -254,16 +254,24 @@ async function cleanupUnused() {
   err.value = ''
   let deleted = 0
   let skipped = 0
+  const failed: string[] = []
   try {
     for (const row of candidates) {
       try {
         await api.delete(`/admin/api/update-releases/${row.id}`)
         deleted++
-      } catch {
+      } catch (e) {
         skipped++
+        if (!(e as Error).message.includes('仍被其他发布复用')) {
+          failed.push(`${row.version}：${(e as Error).message}`)
+        }
       }
     }
-    notice.value = `已删除 ${deleted} 个包${skipped ? `，${skipped} 个因仍被复用而保留` : ''}`
+    if (failed.length) {
+      err.value = `已删除 ${deleted} 个包；${failed.length} 个删除失败：${failed.join('；')}`
+    } else {
+      notice.value = `已删除 ${deleted} 个包${skipped ? `，${skipped} 个因仍被复用而保留` : ''}`
+    }
     await load()
   } finally {
     busy.value = false
