@@ -1,4 +1,4 @@
-// Package ros stores hot-update artifacts in a private, path-style S3 bucket.
+// Package ros stores hot-update artifacts in a public-read, path-style S3 bucket.
 package ros
 
 import (
@@ -178,9 +178,9 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	return res.Body.Close()
 }
 
-// Probe with harmless bytes, never with a real package. Bucket listing
-// permissions are independent of anonymous GetObject permissions.
-func (c *Client) CheckPrivate(ctx context.Context, prefix string) (err error) {
+// Probe with harmless bytes, never with a real package. Writing and deleting
+// require credentials, while anonymous reads must return the same bytes.
+func (c *Client) CheckPublic(ctx context.Context, prefix string) (err error) {
 	var raw [16]byte
 	rand.Read(raw[:])
 	key := prefix + hex.EncodeToString(raw[:]) + ".so"
@@ -206,13 +206,16 @@ func (c *Client) CheckPrivate(ctx context.Context, prefix string) (err error) {
 	if err != nil {
 		return err
 	}
+	req.URL.User = nil
+	req.Header.Del("X-Amz-Content-Sha256")
 	anon, err := c.http.Do(req)
 	if err != nil {
 		return errors.New("无法验证雨云桶权限")
 	}
+	got, readErr := io.ReadAll(io.LimitReader(anon.Body, int64(len(probe)+1)))
 	anon.Body.Close()
-	if anon.StatusCode != 403 && anon.StatusCode != 404 && anon.StatusCode != 401 {
-		return errors.New("雨云对象允许匿名访问，请使用私有桶")
+	if anon.StatusCode != http.StatusOK || readErr != nil || string(got) != probe {
+		return fmt.Errorf("雨云对象匿名读取失败，HTTP %d；请开启桶的公开读", anon.StatusCode)
 	}
 	return nil
 }

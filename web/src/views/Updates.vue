@@ -386,7 +386,7 @@ onMounted(load)
           <div class="release-head">
             <div class="version-line">
               <span class="version">v{{ row.version }}</span>
-              <n-tag size="small" :bordered="false">{{ row.storage === 'ros' ? '雨云 ROS' : '服务器本地' }}</n-tag>
+              <n-tag size="small" :bordered="false">{{ row.storage === 'ros' ? '雨云 ROS · 公开读' : '服务器本地' }}</n-tag>
               <n-tag size="small" :bordered="false">
                 {{ row.component === 'body' ? '本体' : '插件' }}
               </n-tag>

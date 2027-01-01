@@ -81,11 +81,11 @@ func checkROS() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, prefix := range []string{ros.Staging, ros.Objects} {
-		if err := c.CheckPrivate(ctx, prefix); err != nil {
+		if err := c.CheckPublic(ctx, prefix); err != nil {
 			return err
 		}
 	}
-	slog.Info("雨云 ROS 临时区及发布区私有读写、删除检查通过")
+	slog.Info("雨云 ROS 临时区及发布区匿名可读、签名写入与删除检查通过")
 	return nil
 }
 

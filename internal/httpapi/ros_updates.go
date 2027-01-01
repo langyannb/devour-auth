@@ -51,7 +51,7 @@ func (s *Server) prepareUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.checkBucket(r.Context()); err != nil {
-		internalErr(w, s.log, "雨云私有桶检查失败", err)
+		internalErr(w, s.log, "雨云公开桶检查失败", err)
 		return
 	}
 	id, err := newUpdateStorageName()
@@ -78,7 +78,7 @@ func (s *Server) checkBucket(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	for _, prefix := range []string{ros.Staging, ros.Objects} {
-		if err := s.objects.CheckPrivate(ctx, prefix); err != nil {
+		if err := s.objects.CheckPublic(ctx, prefix); err != nil {
 			return err
 		}
 	}

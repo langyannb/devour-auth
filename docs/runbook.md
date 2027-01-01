@@ -172,13 +172,14 @@ make deploy HOST=root@43.248.184.131
 
 ### 热更新存储
 
-1. 准备独立雨云 ROS 私有桶，允许管理站点跨域 `PUT`、`Content-Type`。只给
+1. 准备独立雨云 ROS 公开读桶，允许管理站点跨域 `PUT`、`Content-Type`。只给
    `devour-updates/staging/` 设置一天过期，清除进程重启、放弃上传等留下的临时包。
    发布区 `devour-updates/objects/` 不能自动过期。
 2. 将 `.env.example` 中五个 `DEVOUR_ROS_*` 配置项放到 root 专属的
    `EnvironmentFile`（0600）。使用 HTTPS S3 源站根地址，不含桶名，使用桶级密钥，
    不传控制台 PAT。用相同环境运行 `devour-authd check-ros`，在两个前缀分别写入、
-   授权回读、验证匿名访问被拒并清理探针。检查首页、管理登录页和静态资源后再上线。
+   授权回读、验证匿名读取相同内容、确认匿名写入/删除被拒并清理探针。检查首页、
+   管理登录页和静态资源后再上线。
 3. 后台通过 `/admin/api/update-releases/prepare` 取得 10 分钟有效的临时 PUT 地址，
    直传后向原发布接口提交 `upload_id` 和表单。服务重启或超时后重新上传。
    原 multipart 上传仍兼容，校验时使用 `DEVOUR_UPDATE_DIR` 临时文件，代理上限至少 70 MB。

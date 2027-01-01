@@ -29,7 +29,7 @@ func TestROSIntegration(t *testing.T) {
 		t.Fatal("missing ROS config")
 	}
 	for _, prefix := range []string{ros.Staging, ros.Objects} {
-		if err := client.CheckPrivate(t.Context(), prefix); err != nil {
+		if err := client.CheckPublic(t.Context(), prefix); err != nil {
 			t.Fatal(err)
 		}
 	}
