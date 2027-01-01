@@ -15,6 +15,7 @@ import (
 	"github.com/langyannb/devour-auth/internal/audit"
 	"github.com/langyannb/devour-auth/internal/config"
 	"github.com/langyannb/devour-auth/internal/httpapi"
+	"github.com/langyannb/devour-auth/internal/ros"
 	"github.com/langyannb/devour-auth/internal/store"
 	"github.com/langyannb/devour-auth/internal/webhook"
 	"github.com/langyannb/devour-auth/internal/webui"
@@ -28,6 +29,8 @@ func main() {
 
 	var err error
 	switch cmd {
+	case "check-ros":
+		err = checkROS()
 	case "serve":
 		err = run()
 	case "init-admin":
@@ -57,7 +60,7 @@ func main() {
 		}
 		err = runRollup(config.Load(), day)
 	default:
-		fmt.Fprintf(os.Stderr, "用法: %s [serve|init-admin|verify-audit|anchor|seed|bills [YYYY-MM]|reset-admin <新用户名>|rollup [YYYY-MM-DD]]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "用法: %s [serve|check-ros|init-admin|verify-audit|anchor|seed|bills [YYYY-MM]|reset-admin <新用户名>|rollup [YYYY-MM-DD]]\n", os.Args[0])
 		os.Exit(2)
 	}
 
@@ -67,9 +70,32 @@ func main() {
 	}
 }
 
+func checkROS() error {
+	c, err := ros.New(config.Load().ROS)
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return errors.New("未配置雨云 ROS")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, prefix := range []string{ros.Staging, ros.Objects} {
+		if err := c.CheckPublic(ctx, prefix); err != nil {
+			return err
+		}
+	}
+	slog.Info("雨云 ROS 临时区及发布区匿名可读、签名写入与删除检查通过")
+	return nil
+}
+
 func run() error {
 	cfg := config.Load()
 	log := newLogger(cfg.Env)
+	objects, err := ros.New(cfg.ROS)
+	if err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -118,6 +144,7 @@ func run() error {
 			DBPath:     cfg.DBPath,
 			ListenAddr: cfg.ListenAddr,
 			UpdateDir:  cfg.UpdateDir,
+			Objects:    objects,
 			Notifier:   webhook.New(st, log),
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

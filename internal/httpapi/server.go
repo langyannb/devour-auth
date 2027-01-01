@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/agent"
 	"github.com/langyannb/devour-auth/internal/auth"
 	"github.com/langyannb/devour-auth/internal/card"
 	"github.com/langyannb/devour-auth/internal/clientauth"
+	"github.com/langyannb/devour-auth/internal/ros"
 	"github.com/langyannb/devour-auth/internal/store"
 )
 
@@ -29,6 +31,7 @@ type Options struct {
 	DBPath     string
 	ListenAddr string
 	UpdateDir  string
+	Objects    *ros.Client
 	Notifier   card.Notifier
 	// CaptchaNew / CaptchaVerify 可选钩子：测试注入用，nil 时走内置图形验证码。
 	CaptchaNew    func() (id, img string)
@@ -53,6 +56,8 @@ type Server struct {
 	dbPath        string
 	listenAddr    string
 	updateDir     string
+	objects       *ros.Client
+	uploads       sync.Map // upload ID -> pendingUpload, one use per admin session
 	lim           *auth.Limiter
 	openNonces    *auth.Limiter
 	captchaNew    func() (id, img string)
@@ -97,6 +102,7 @@ func New(st *store.Store, log *slog.Logger, opt Options) *Server {
 		dbPath:        opt.DBPath,
 		listenAddr:    opt.ListenAddr,
 		updateDir:     updateDir,
+		objects:       opt.Objects,
 		lim:           auth.NewLimiter(),
 		openNonces:    auth.NewLimiter(),
 		captchaNew:    captchaNew,
@@ -243,6 +249,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /admin/api/flags", s.requireAdmin(s.setFlag))
 	// 原生插件热更新：包存服务器本地磁盘，测试/正式独立记录。
 	mux.HandleFunc("GET /admin/api/update-releases", s.requireAdmin(s.listUpdateReleases))
+	mux.HandleFunc("POST /admin/api/update-releases/prepare", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.prepareUpdate))))
 	mux.HandleFunc("POST /admin/api/update-releases", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.uploadUpdateRelease))))
 	mux.HandleFunc("PUT /admin/api/update-releases/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.editUpdateRelease))))
 	mux.HandleFunc("DELETE /admin/api/update-releases/{id}", s.requireAdmin(s.requireRole("admin", s.requireReauth(s.deleteUpdateRelease))))

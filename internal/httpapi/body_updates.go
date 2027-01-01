@@ -2,10 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/store"
@@ -68,27 +65,5 @@ func (s *Server) downloadBodyUpdate(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, s.log, "查询本体包失败", err)
 		return
 	}
-	storage := filepath.Base(release.Artifact.StorageName)
-	if storage == "" || storage != release.Artifact.StorageName {
-		internalErr(w, s.log, "本体包路径非法", fmt.Errorf("invalid storage name"))
-		return
-	}
-	f, err := os.Open(filepath.Join(s.updateDir, storage))
-	if err != nil {
-		internalErr(w, s.log, "打开本体包失败", err)
-		return
-	}
-	defer f.Close()
-	stat, err := f.Stat()
-	if err != nil {
-		internalErr(w, s.log, "读取本体包信息失败", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Devour-Sha256", release.Artifact.SHA256)
-	w.Header().Set("X-Devour-Version", release.Version)
-	w.Header().Set("X-Devour-Channel", release.Channel)
-	w.Header().Set("Content-Disposition",
-		fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(release.Artifact.FileName)))
-	http.ServeContent(w, r, release.Artifact.FileName, stat.ModTime(), f)
+	s.serveArtifact(w, r, release)
 }
