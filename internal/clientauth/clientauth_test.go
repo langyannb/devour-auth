@@ -301,7 +301,7 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := h.svc.Refresh(ctx, first.RefreshToken, "1.2.3.4", "ua")
+	second, err := h.svc.Refresh(ctx, first.RefreshToken, "", "1.2.3.4", "ua")
 	if err != nil {
 		t.Fatalf("刷新: %v", err)
 	}
@@ -314,14 +314,14 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	}
 
 	// 旧 refresh 再用 → 盗用，吊销整卡
-	if _, err := h.svc.Refresh(ctx, first.RefreshToken, "1.2.3.4", "ua"); err == nil {
+	if _, err := h.svc.Refresh(ctx, first.RefreshToken, "", "1.2.3.4", "ua"); err == nil {
 		t.Fatal("旧 refresh 应被判盗用")
 	} else if codeOf(t, err) != apierr.Revoked {
 		t.Fatalf("code = %s", codeOf(t, err))
 	}
 
 	// 新 refresh 也失效
-	_, err = h.svc.Refresh(ctx, second.RefreshToken, "1.2.3.4", "ua")
+	_, err = h.svc.Refresh(ctx, second.RefreshToken, "", "1.2.3.4", "ua")
 	if err == nil || codeOf(t, err) != apierr.Revoked {
 		t.Fatalf("整卡吊销后新 refresh 也应失败: %v", err)
 	}

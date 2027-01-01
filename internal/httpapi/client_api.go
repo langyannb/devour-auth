@@ -111,6 +111,9 @@ func (s *Server) clientLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) clientRefresh(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RefreshToken string `json:"refresh_token"`
+		Device       struct {
+			Fingerprint string `json:"fingerprint"`
+		} `json:"device"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -119,7 +122,9 @@ func (s *Server) clientRefresh(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, CodeBadInput, "缺少 refresh_token")
 		return
 	}
-	res, err := s.clients.Refresh(r.Context(), req.RefreshToken, clientIP(r), truncate(r.UserAgent(), 200))
+	res, err := s.clients.Refresh(r.Context(), req.RefreshToken,
+		strings.TrimSpace(req.Device.Fingerprint), clientIP(r),
+		truncate(r.UserAgent(), 200))
 	if err != nil {
 		s.writeAPIError(w, err)
 		return

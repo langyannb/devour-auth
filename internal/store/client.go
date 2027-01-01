@@ -73,6 +73,29 @@ func (s *Store) RebindDeviceTx(ctx context.Context, tx *sql.Tx, cardID int64, fi
 	return id, err
 }
 
+// RebindFingerprintTx migrates the single device row currently owning this
+// session. It never creates a new device slot or steals another row.
+func (s *Store) RebindFingerprintTx(ctx context.Context, tx *sql.Tx,
+	cardID, deviceID int64, fingerprint string, now int64) (int64, error) {
+	const occupied = `SELECT COUNT(*) FROM devices
+		WHERE card_id = ? AND fingerprint = ? AND id <> ?`
+	var count int64
+	if err := tx.QueryRowContext(ctx, occupied, cardID, fingerprint, deviceID).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count > 0 {
+		return 0, ErrConflict
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE devices SET fingerprint = ?, last_seen = ?
+		  WHERE id = ? AND card_id = ? AND unbound_at IS NULL`,
+		fingerprint, now, deviceID, cardID)
+	if err != nil {
+		return 0, err
+	}
+	return deviceID, nil
+}
+
 func (s *Store) InsertDeviceTx(ctx context.Context, tx *sql.Tx, d Device) (int64, error) {
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO devices(card_id, fingerprint, model, brand, os, app_version, first_seen, last_seen, banned)
