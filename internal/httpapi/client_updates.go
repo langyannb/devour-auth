@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/langyannb/devour-auth/internal/auth"
+	"github.com/langyannb/devour-auth/internal/ros"
 	"github.com/langyannb/devour-auth/internal/store"
 )
 
@@ -72,8 +74,16 @@ func (s *Server) downloadClientUpdate(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, s.log, "查询更新包失败", err)
 		return
 	}
+	s.serveArtifact(w, r, release)
+}
+
+func (s *Server) serveArtifact(w http.ResponseWriter, r *http.Request, release store.UpdateRelease) {
+	if strings.HasPrefix(release.Artifact.StorageName, ros.Objects) {
+		s.serveObject(w, r, release)
+		return
+	}
 	storage := filepath.Base(release.Artifact.StorageName)
-	if storage == "" || storage != release.Artifact.StorageName {
+	if storage == "." || storage == ".." || storage != release.Artifact.StorageName {
 		internalErr(w, s.log, "安装包路径非法", fmt.Errorf("invalid storage name"))
 		return
 	}
@@ -89,11 +99,6 @@ func (s *Server) downloadClientUpdate(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, s.log, "读取更新包信息失败", err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Devour-Sha256", release.Artifact.SHA256)
-	w.Header().Set("X-Devour-Version", release.Version)
-	w.Header().Set("X-Devour-Channel", release.Channel)
-	w.Header().Set("Content-Disposition",
-		fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(release.Artifact.FileName)))
+	artifactHeaders(w, release)
 	http.ServeContent(w, r, release.Artifact.FileName, stat.ModTime(), f)
 }
