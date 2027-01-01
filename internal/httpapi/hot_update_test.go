@@ -273,6 +273,64 @@ func TestHotUpdateRejectsInvalidArtifact(t *testing.T) {
 	}
 }
 
+func TestHotUpdateTargetsSurviveDeviceMigrationAndPreregistration(t *testing.T) {
+	e := setup(t)
+	admin, csrf := e.login(t, "admin", "1.2.3.4")
+	kami := quickCard(t, e, admin, csrf)
+	const historical = "FP-HOT-HISTORY-1"
+	const migrated = "FP-HOT-STABLE-2"
+	const future = "FP-HOT-FUTURE-3"
+	token := clientLoginToken(t, e, kami, historical, "nonce-target-history-01")
+	path := "/admin/api/update-releases"
+
+	// 设备码资格不依赖当前卡密或设备记录：可提前发给尚未注册的稳定码。
+	code, body := uploadUpdate(t, e, admin, csrf, "test", "1.1.0",
+		historical+","+future, minimalArm64ELF())
+	if code != http.StatusOK {
+		t.Fatalf("未知稳定设备码应可预设: %d %s", code, body)
+	}
+	id := dataOf[struct {
+		ID int64 `json:"id"`
+	}](t, body).ID
+
+	// 迁移会改写原设备记录的指纹；旧码仍保留在名单，需要能重新保存并且
+	// 新码立即命中同一个测试包。
+	if _, err := e.st.DB().Exec(
+		`UPDATE devices SET fingerprint=? WHERE fingerprint=?`, migrated, historical); err != nil {
+		t.Fatal(err)
+	}
+	code, body = e.do(t, admin, http.MethodPut, fmt.Sprintf("%s/%d?app_id=1", path, id),
+		csrf, "1.2.3.4", fmt.Sprintf(
+			`{"notes":"迁移后保留双码","min_host_version":"1.0.0","required":false,"active":true,"target_fingerprints":[%q,%q,%q]}`,
+			historical, migrated, future))
+	if code != http.StatusOK {
+		t.Fatalf("保存含历史设备码的名单失败: %d %s", code, body)
+	}
+	var count int
+	if err := e.st.DB().QueryRow(
+		`SELECT COUNT(*) FROM update_release_devices WHERE release_id=?`, id).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("迁移后应保留三个目标，实际 %d", count)
+	}
+	if got, channel, _ := resolvedRelease(t, e, token); got != id || channel != "test" {
+		t.Fatalf("迁移后的稳定码应命中测试包: id=%d channel=%s", got, channel)
+	}
+
+	code, body = e.do(t, admin, http.MethodPut, fmt.Sprintf("%s/%d?app_id=1", path, id),
+		csrf, "1.2.3.4",
+		`{"notes":"","min_host_version":"1.0.0","required":false,"active":true,"target_fingerprints":[]}`)
+	if code != http.StatusBadRequest || !strings.Contains(body, "至少需要一个设备码") {
+		t.Fatalf("空测试名单应明确拒绝: %d %s", code, body)
+	}
+	code, body = e.do(t, admin, http.MethodPut, path+"/999999?app_id=1", csrf, "1.2.3.4",
+		`{"notes":"","min_host_version":"1.0.0","required":false,"active":true,"target_fingerprints":["FP-HOT-HISTORY-1"]}`)
+	if code != http.StatusNotFound || !strings.Contains(body, "发布不存在") {
+		t.Fatalf("不存在的发布应返回 404: %d %s", code, body)
+	}
+}
+
 func TestLegacyUploadDefaultsToPlugin(t *testing.T) {
 	e := setup(t)
 	admin, csrf := e.login(t, "admin", "1.2.3.4")
